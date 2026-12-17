@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Moonlit Hamster Nook</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="scene" aria-label="A realistic animated hamster resting in soft moonlight">
+    <div class="room-glow"></div>
+    <div class="backdrop-haze"></div>
+    <div class="nook">
+      <div class="wall-speck speck-a"></div>
+      <div class="wall-speck speck-b"></div>
+      <div class="wall-speck speck-c"></div>
+    </div>
+    <div class="floor">
+      <canvas id="dust" aria-hidden="true"></canvas>
+    </div>
+
+    <figure class="hamster-wrap" id="hamster" aria-label="Golden Syrian hamster">
+      <div class="photo-shell">
+        <img class="hamster-photo" src="hamster-photo.jpg" alt="Close portrait of a golden Syrian hamster">
+        <div class="vignette"></div>
+
+        <span class="lid lid-left" aria-hidden="true"></span>
+        <span class="lid lid-right" aria-hidden="true"></span>
+        <span class="eye-glint glint-left" aria-hidden="true"></span>
+        <span class="eye-glint glint-right" aria-hidden="true"></span>
+
+        <div class="whiskers whiskers-left" aria-hidden="true">
+          <i></i><i></i><i></i><i></i>
+        </div>
+        <div class="whiskers whiskers-right" aria-hidden="true">
+          <i></i><i></i><i></i><i></i>
+        </div>
+      </div>
+      <figcaption>Golden Syrian hamster</figcaption>
+    </figure>
+  </main>
+  <script src="script.js"></script>
+</body>
+</html>

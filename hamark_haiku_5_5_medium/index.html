@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Hamster Benchmark - Haiku 5.5 Medium</title>
+<style>
+  html,body{margin:0;height:100%;background:#120d0a;overflow:hidden}
+  canvas{display:block}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(() => {
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+let W, H, S, DPR;
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  S = Math.min(W, H) / 560;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ---- seeded RNG so fur layout is identical every load ----
+let seed = 7;
+function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
+const rr = (a, b) => a + (b - a) * rnd();
+
+// ---- anatomy, in hamster space (approx. 0..440 x 0..420) ----
+const BODY   = { x: 190, y: 262, rx: 128, ry: 108 };
+const HAUNCH = { x: 158, y: 302, rx: 92,  ry: 72 };
+const HEAD   = { x: 296, y: 188, rx: 86,  ry: 80 };
+const CHEEK  = { x: 326, y: 228, rx: 44,  ry: 36 };
+const BELLY  = { x: 212, y: 320, rx: 74,  ry: 52 };
+const EAR_L  = { x: 248, y: 124, rx: 28,  ry: 31 };
+const EAR_R  = { x: 312, y: 112, rx: 26,  ry: 29 };
+const SHAPES = [BODY, HAUNCH, HEAD, CHEEK];
+
+const inE = (p, e) => { const dx = (p[0] - e.x) / e.rx, dy = (p[1] - e.y) / e.ry; return dx * dx + dy * dy < 1; };
+const inAny = p => SHAPES.some(e => inE(p, e));
+function pathE(e) { ctx.moveTo(e.x + e.rx, e.y); ctx.ellipse(e.x, e.y, e.rx, e.ry, 0, 0, Math.PI * 2); }
+
+// ---- fur: precomputed strands with tonal variation ----
+const TONES = [
+  [206, 146, 82], // warm golden
+  [186, 120, 62], // mid
+  [226, 172, 110],// light tips
+  [158, 98, 50],  // dark roots
+  [120, 72, 38],  // deep shadow
+];
+const CREAM = [246, 233, 212];
+const strands = [];
+while (strands.length < 6200) {
+  const p = [rr(36, 370), rr(66, 392)];
+  if (!inAny(p)) continue;
+  let c;
+  if (inE(p, BELLY) && rnd() < 0.85) {
+    c = CREAM;
+  } else {
+    const v = (p[1] - 110) / 280 + (rnd() - 0.5) * 0.55;
+    const idx = v < 0.28 ? 2 : v < 0.55 ? 0 : v < 0.8 ? 1 : (rnd() < 0.6 ? 3 : 4);
+    const j = rr(-12, 12);
+    const base = TONES[idx];
+    c = [base[0] + j, base[1] + j * 0.7, base[2] + j * 0.5];
+  }
+  // fur flows back and down; head fur flows back-left
+  const inHead = inE(p, HEAD) || inE(p, CHEEK);
+  const a = inHead ? Math.atan2(0.5, -0.9) + rr(-0.35, 0.35)
+                   : Math.atan2(0.95, -0.35) + rr(-0.4, 0.4);
+  const len = rr(7, 15);
+  strands.push({
+    x: p[0], y: p[1],
+    dx: Math.cos(a) * len, dy: Math.sin(a) * len,
+    bend: rr(-3.5, 3.5),
+    w: rr(0.6, 1.4),
+    style: `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${rr(0.35, 0.8).toFixed(2)})`
+  });
+}
+
+function drawFur() {
+  for (const s of strands) {
+    ctx.beginPath();
+    ctx.moveTo(s.x, s.y);
+    ctx.quadraticCurveTo(s.x + s.dx * 0.5 - s.dy * s.bend / 10, s.y + s.dy * 0.5 + s.dx * s.bend / 10, s.x + s.dx, s.y + s.dy);
+    ctx.strokeStyle = s.style;
+    ctx.lineWidth = s.w;
+    ctx.stroke();
+  }
+}
+
+// ---- helpers ----
+function blink(t) {
+  const c = t % 4.8;
+  return c < 0.16 ? Math.sin((c / 0.16) * Math.PI) : 0;
+}
+function grooming(t) {
+  const c = t % 15;
+  if (c < 9 || c > 12.6) return 0;
+  return Math.sin(((c - 9) / 3.6) * Math.PI);
+}
+const lerp = (a, b, k) => a + (b - a) * k;
+
+function drawBackground(t) {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const g = ctx.createRadialGradient(W * 0.38, H * 0.22, 40, W * 0.5, H * 0.45, Math.max(W, H) * 0.8);
+  g.addColorStop(0, '#4a3b30');
+  g.addColorStop(0.55, '#231a14');
+  g.addColorStop(1, '#0c0907');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+}
+
+function drawHamster(t) {
+  const breath = Math.sin(t * 1.9);
+  const sway = 0.005 * Math.sin(t * 0.6);
+
+  ctx.save();
+  // ground contact shadow
+  const sh = ctx.createRadialGradient(205, 392, 10, 205, 392, 190);
+  sh.addColorStop(0, 'rgba(0,0,0,0.7)');
+  sh.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = sh;
+  ctx.beginPath(); ctx.ellipse(205, 392, 190, 26, 0, 0, Math.PI * 2); ctx.fill();
+
+  // breathing and gentle weight sway, pivot at the feet
+  ctx.translate(200, 400);
+  ctx.rotate(sway);
+  ctx.scale(1 + 0.003 * breath, 1 + 0.012 * breath);
+  ctx.translate(-200, -400);
+
+  // tail (tiny, behind)
+  ctx.fillStyle = '#e4c3a0';
+  ctx.beginPath(); ctx.ellipse(58, 340, 14, 9, -0.4, 0, Math.PI * 2); ctx.fill();
+
+  // ears
+  for (const [e, tilt] of [[EAR_L, -0.12], [EAR_R, 0.1]]) {
+    ctx.save();
+    ctx.translate(e.x, e.y); ctx.rotate(tilt + 0.02 * Math.sin(t * 0.7)); ctx.translate(-e.x, -e.y);
+    const eg = ctx.createRadialGradient(e.x, e.y - 8, 4, e.x, e.y, e.rx + 6);
+    eg.addColorStop(0, '#b87a44'); eg.addColorStop(1, '#6e4224');
+    ctx.fillStyle = eg;
+    ctx.beginPath(); ctx.ellipse(e.x, e.y, e.rx, e.ry, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(214,150,135,0.9)';
+    ctx.beginPath(); ctx.ellipse(e.x + 2, e.y + 3, e.rx * 0.6, e.ry * 0.62, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  // base fill of all body masses (seamless gradient in world coords)
+  const base = ctx.createRadialGradient(170, 180, 30, 210, 270, 200);
+  base.addColorStop(0, '#e2a96a');
+  base.addColorStop(0.55, '#b87538');
+  base.addColorStop(1, '#5e3a1e');
+  ctx.fillStyle = base;
+  ctx.beginPath(); pathE(BODY); pathE(HAUNCH); pathE(HEAD); pathE(CHEEK); ctx.fill();
+
+  // fur layer clipped to anatomy
+  ctx.save();
+  ctx.beginPath(); pathE(BODY); pathE(HAUNCH); pathE(HEAD); pathE(CHEEK); ctx.clip();
+  drawFur();
+
+  // key light from upper left, falloff into shadow below
+  const key = ctx.createRadialGradient(150, 130, 10, 170, 200, 240);
+  key.addColorStop(0, 'rgba(255,236,200,0.30)');
+  key.addColorStop(1, 'rgba(255,236,200,0)');
+  ctx.fillStyle = key; ctx.fillRect(0, 0, 440, 420);
+  const under = ctx.createLinearGradient(0, 200, 0, 380);
+  under.addColorStop(0, 'rgba(25,10,4,0)');
+  under.addColorStop(1, 'rgba(25,10,4,0.55)');
+  ctx.fillStyle = under; ctx.fillRect(0, 0, 440, 420);
+  // soft belly
+  const belly = ctx.createRadialGradient(BELLY.x, BELLY.y, 10, BELLY.x, BELLY.y, 80);
+  belly.addColorStop(0, 'rgba(246,233,212,0.8)');
+  belly.addColorStop(1, 'rgba(246,233,212,0)');
+  ctx.fillStyle = belly;
+  ctx.beginPath(); ctx.ellipse(BELLY.x, BELLY.y, BELLY.rx + 10, BELLY.ry + 10, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+
+  // hind feet
+  for (const [x, y, rx, ry] of [[140, 368, 34, 15], [200, 372, 32, 14]]) {
+    const fg = ctx.createRadialGradient(x - 8, y - 6, 4, x, y, rx);
+    fg.addColorStop(0, '#e8c29a'); fg.addColorStop(1, '#a86f3e');
+    ctx.fillStyle = fg;
+    ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(90,50,24,0.35)'; ctx.lineWidth = 1;
+    for (let i = -1; i <= 1; i++) {
+      ctx.beginPath(); ctx.moveTo(x + i * 10, y + 2); ctx.lineTo(x + i * 10 - 1, y + ry - 2); ctx.stroke();
+    }
+  }
+
+  // front paws; left paw grooms face on a slow cycle
+  const gk = grooming(t);
+  const pawL = [lerp(330, 350, gk), lerp(300, 214, gk)];
+  const pawR = [360, 306];
+  for (const [p, rot] of [[pawR, 0.05], [pawL, -0.1 - 0.5 * gk]]) {
+    ctx.save();
+    ctx.translate(p[0], p[1]); ctx.rotate(rot);
+    const pg = ctx.createRadialGradient(-4, -4, 2, 0, 0, 18);
+    pg.addColorStop(0, '#f1d6b6'); pg.addColorStop(1, '#b98256');
+    ctx.fillStyle = pg;
+    ctx.beginPath(); ctx.ellipse(0, 0, 16, 12, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(110,60,30,0.45)'; ctx.lineWidth = 0.9;
+    for (const dx of [-6, 0, 6]) { ctx.beginPath(); ctx.moveTo(dx, 4); ctx.lineTo(dx * 0.9, 10); ctx.stroke(); }
+    ctx.restore();
+  }
+
+  // head details: eye socket, eye, highlights
+  const blinkAmt = blink(t);
+  const eyeX = 334, eyeY = 168;
+  ctx.fillStyle = 'rgba(70,36,18,0.35)';
+  ctx.beginPath(); ctx.ellipse(eyeX + 1, eyeY + 1, 12, 12, 0, 0, Math.PI * 2); ctx.fill();
+  const eg = ctx.createRadialGradient(eyeX - 2, eyeY - 2, 1, eyeX, eyeY, 10);
+  eg.addColorStop(0, '#2b1c14'); eg.addColorStop(0.6, '#0f0907'); eg.addColorStop(1, '#050303');
+  ctx.fillStyle = eg;
+  ctx.beginPath(); ctx.ellipse(eyeX, eyeY, 9.5, Math.max(0.6, 10 * (1 - blinkAmt)), 0, 0, Math.PI * 2); ctx.fill();
+  if (blinkAmt < 0.5) {
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.beginPath(); ctx.arc(eyeX + 3, eyeY - 4, 2.8, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.beginPath(); ctx.arc(eyeX - 3, eyeY + 3, 1.2, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(60,30,15,0.7)'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.ellipse(eyeX, eyeY, 10.4, 11, 0, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
+
+  // nose with subtle twitch
+  const nt = 1 + 0.035 * Math.sin(t * 9) + 0.02 * Math.sin(t * 2.1);
+  ctx.save();
+  ctx.translate(373, 200); ctx.scale(nt, 1); ctx.translate(-373, -200);
+  const ng = ctx.createRadialGradient(370, 197, 1, 373, 200, 9);
+  ng.addColorStop(0, '#e6a79c'); ng.addColorStop(1, '#a4625a');
+  ctx.fillStyle = ng;
+  ctx.beginPath(); ctx.ellipse(373, 200, 8.5, 6.5, 0.2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.6)';
+  ctx.beginPath(); ctx.ellipse(370, 197, 2.5, 1.3, 0.2, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+
+  // mouth
+  ctx.strokeStyle = 'rgba(70,38,24,0.8)'; ctx.lineWidth = 1.1;
+  ctx.beginPath(); ctx.moveTo(372, 207); ctx.quadraticCurveTo(366, 218, 358, 216); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(372, 207); ctx.quadraticCurveTo(378, 218, 384, 214); ctx.stroke();
+
+  // whiskers, twitching
+  const tw = 0.04 * Math.sin(t * 5.3) + 0.015 * Math.sin(t * 13.1) + 0.02 * Math.sin(t * 1.1);
+  ctx.strokeStyle = 'rgba(250,240,225,0.75)'; ctx.lineWidth = 0.8;
+  const roots = [[378, 196], [379, 202], [378, 208], [376, 214]];
+  const spread = [-0.42, -0.16, 0.12, 0.4];
+  roots.forEach(([rx, ry], i) => {
+    const a = spread[i] + tw;
+    const len = 92 - i * 4;
+    ctx.beginPath();
+    ctx.moveTo(rx, ry);
+    ctx.quadraticCurveTo(rx + len * 0.55, ry + Math.sin(a) * len * 0.5 - 6, rx + Math.cos(a) * len, ry + Math.sin(a) * len + 6);
+    ctx.stroke();
+  });
+
+  ctx.restore();
+}
+
+function frame(ms) {
+  const t = ms / 1000;
+  drawBackground(t);
+  ctx.setTransform(S * DPR, 0, 0, S * DPR, (W / 2 - 220 * S) * DPR, (H / 2 - 240 * S) * DPR);
+  drawHamster(t);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

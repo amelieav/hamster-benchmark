@@ -1,0 +1,250 @@
+:root {
+  color-scheme: dark;
+  --moon: #b9c6cc;
+  --warm: #d4a66f;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #171710;
+}
+
+.scene {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 520px;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 38%, rgba(190, 190, 167, .16) 0, rgba(64, 67, 60, .09) 22%, transparent 48%),
+    linear-gradient(155deg, #252824 0%, #1d211d 55%, #141710 100%);
+}
+
+.nook {
+  position: absolute;
+  inset: 0 0 30%;
+  background:
+    radial-gradient(ellipse at 50% 105%, rgba(154, 144, 111, .22), transparent 48%),
+    linear-gradient(180deg, rgba(255,255,255,.025), transparent 65%);
+  box-shadow: inset 0 -40px 80px rgba(7, 8, 7, .52);
+}
+
+.room-glow {
+  position: absolute;
+  width: 48vw;
+  height: 85vh;
+  left: 26%;
+  top: -20%;
+  background: radial-gradient(ellipse, rgba(210, 220, 214, .12), transparent 68%);
+  filter: blur(18px);
+  transform: rotate(-8deg);
+}
+
+.backdrop-haze {
+  position: absolute;
+  inset: 8% 16% 33%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(191, 177, 139, .08), transparent 67%);
+  filter: blur(16px);
+}
+
+.floor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 34%;
+  background:
+    linear-gradient(176deg, transparent 0 14%, rgba(73, 66, 48, .12) 14.5%, transparent 15.2%),
+    linear-gradient(185deg, #504938 0%, #3b3528 40%, #29271f 100%);
+  box-shadow: inset 0 40px 70px rgba(12, 12, 9, .38);
+}
+
+.floor::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: .32;
+  background:
+    repeating-linear-gradient(89deg, transparent 0 72px, rgba(28,27,21,.18) 74px, transparent 77px),
+    repeating-linear-gradient(4deg, transparent 0 48px, rgba(194,175,127,.035) 49px, transparent 51px);
+  mask-image: linear-gradient(to bottom, rgba(0,0,0,.8), transparent 85%);
+}
+
+#dust {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.wall-speck {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: rgba(210, 199, 163, .12);
+  box-shadow: 25px 30px rgba(210,199,163,.06), -40px 55px rgba(210,199,163,.05);
+}
+.speck-a { left: 18%; top: 22%; }
+.speck-b { left: 74%; top: 38%; }
+.speck-c { left: 61%; top: 15%; }
+
+.hamster-wrap {
+  position: absolute;
+  z-index: 3;
+  width: min(68vw, 760px);
+  height: min(76vh, 620px);
+  left: 50%;
+  bottom: 2.5%;
+  margin: 0;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 26px 22px rgba(0,0,0,.5));
+  animation: settle 8s ease-in-out infinite;
+}
+
+.photo-shell {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 48% 48% 42% 42% / 46% 46% 20% 20%;
+  background: #d8d4c8;
+  transform-origin: 50% 86%;
+  animation: breath 4.8s ease-in-out infinite;
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,255,.06),
+    0 0 80px rgba(190,199,184,.06);
+}
+
+.hamster-photo {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  object-position: 50% 50%;
+  filter: saturate(.82) contrast(.96) brightness(.92);
+  transform: scale(1.02);
+}
+
+.vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 52%, transparent 0 58%, rgba(24,24,19,.18) 88%, rgba(16,17,14,.42) 100%),
+    linear-gradient(145deg, rgba(220,229,220,.12), transparent 38%, rgba(12,12,9,.12));
+  mix-blend-mode: multiply;
+}
+
+.lid {
+  position: absolute;
+  z-index: 5;
+  width: 5.1%;
+  height: 8.5%;
+  top: 39.2%;
+  border-radius: 50%;
+  background: rgba(157, 132, 91, .82);
+  transform: scaleY(0);
+  transform-origin: top;
+  animation: blink 6.2s ease-in-out infinite;
+  box-shadow: inset 0 2px 3px rgba(74,55,38,.35);
+}
+
+.lid-left { left: 54.7%; }
+.lid-right { left: 66.7%; animation-delay: .035s; }
+
+.eye-glint {
+  position: absolute;
+  z-index: 6;
+  width: 1.5%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: rgba(255,255,255,.82);
+  filter: blur(.2px);
+  pointer-events: none;
+  animation: glint 5s ease-in-out infinite;
+}
+.glint-left { left: 57.2%; top: 41.1%; }
+.glint-right { left: 67.4%; top: 41.1%; animation-delay: 1.2s; }
+
+.whiskers {
+  position: absolute;
+  z-index: 7;
+  width: 33%;
+  height: 18%;
+  top: 53%;
+  transform-origin: 100% 50%;
+  animation: whiskers 3.8s ease-in-out infinite;
+  pointer-events: none;
+}
+.whiskers-left { left: 18%; transform-origin: 100% 50%; }
+.whiskers-right { right: 14%; transform-origin: 0 50%; transform: scaleX(-1); animation-delay: .12s; }
+.whiskers i {
+  position: absolute;
+  right: 0;
+  width: 100%;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(244,240,223,.9), rgba(230,224,206,.12));
+  box-shadow: 0 1px 1px rgba(80,70,53,.16);
+  transform-origin: 100% 50%;
+}
+.whiskers i:nth-child(1) { top: 20%; transform: rotate(8deg); }
+.whiskers i:nth-child(2) { top: 38%; transform: rotate(2deg); }
+.whiskers i:nth-child(3) { top: 56%; transform: rotate(-5deg); }
+.whiskers i:nth-child(4) { top: 74%; transform: rotate(-12deg); }
+.whiskers-right i { right: auto; left: 0; transform-origin: 0 50%; background: linear-gradient(90deg, rgba(230,224,206,.12), rgba(244,240,223,.9)); }
+
+.hamster-wrap figcaption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+@keyframes breath {
+  0%, 100% { transform: scale(1, 1) translateY(0); }
+  48% { transform: scale(1.006, 1.012) translateY(-1px); }
+}
+
+@keyframes settle {
+  0%, 100% { transform: translateX(-50%) translateY(0) rotate(-.08deg); }
+  50% { transform: translateX(-50%) translateY(-2px) rotate(.08deg); }
+}
+
+@keyframes blink {
+  0%, 42%, 45%, 78%, 81%, 100% { transform: scaleY(0); }
+  43.5%, 79.5% { transform: scaleY(1); }
+}
+
+@keyframes glint {
+  0%, 100% { opacity: .72; transform: scale(1); }
+  50% { opacity: 1; transform: scale(.72); }
+}
+
+@keyframes whiskers {
+  0%, 100% { transform: rotate(0deg); }
+  30% { transform: rotate(.7deg); }
+  65% { transform: rotate(-.4deg); }
+}
+
+@media (max-aspect-ratio: 4/3) {
+  .hamster-wrap {
+    width: min(92vw, 860px);
+    height: min(72vw, 670px);
+    bottom: 7%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hamster-wrap, .body-breath, .eye, .ear-left, .ear-right,
+  .muzzle, .nose-spark, .paw, .whiskers, .contact-shadow {
+    animation-duration: .001ms;
+    animation-iteration-count: 1;
+  }
+}

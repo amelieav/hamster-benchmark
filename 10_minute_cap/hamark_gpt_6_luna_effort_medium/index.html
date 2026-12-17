@@ -1,0 +1,58 @@
+﻿<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Moonlit Hamster Nook</title><style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#25211d}body{display:grid;place-items:center}canvas{width:100vw;height:100vh;display:block}
+</style></head><body><canvas id="scene" aria-label="A small golden Syrian hamster breathing softly in warm light"></canvas><script>
+(()=>{const c=document.querySelector('#scene'),x=c.getContext('2d');let W,H,D,t0=performance.now();const rand=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function resize(){D=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*D;c.height=H*D;x.setTransform(D,0,0,D,0,0)}addEventListener('resize',resize);resize();
+function ell(cx,cy,rx,ry,fill,rot=0){x.save();x.translate(cx,cy);x.rotate(rot);x.beginPath();x.ellipse(0,0,rx,ry,0,0,Math.PI*2);x.fillStyle=fill;x.fill();x.restore()}
+function fur(cx,cy,rx,ry,n,seed,colors,angle=0){let s=seed;const R=()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296};x.save();x.translate(cx,cy);x.rotate(angle);x.beginPath();x.ellipse(0,0,rx,ry,0,0,7);x.clip();for(let i=0;i<n;i++){let a=R()*Math.PI*2,q=Math.sqrt(R()),px=Math.cos(a)*rx*q,py=Math.sin(a)*ry*q;let len=2+R()*9,tilt=(px/rx)*.38+(R()-.5)*.75;x.beginPath();x.moveTo(px,py);x.quadraticCurveTo(px+tilt*len*.45,py-len*.45,px+tilt*len,py-len);x.strokeStyle=colors[(R()*colors.length)|0];x.globalAlpha=.18+R()*.43;x.lineWidth=.45+R()*.85;x.stroke()}x.restore();x.globalAlpha=1}
+function path(points,stroke,w=1){x.beginPath();x.moveTo(...points[0]);for(let i=1;i<points.length;i++)x.quadraticCurveTo(...points[i],...points[++i]||points[i-1]);x.strokeStyle=stroke;x.lineWidth=w;x.lineCap='round';x.stroke()}
+function draw(ms){let tt=(ms-t0)/1000; x.clearRect(0,0,W,H);let scale=Math.min(W/1000,H/700),ox=(W-1000*scale)/2,oy=(H-700*scale)/2;x.save();x.translate(ox,oy);x.scale(scale,scale);
+// softly lit studio, warm dusk
+let bg=x.createLinearGradient(0,0,0,700);bg.addColorStop(0,'#343a39');bg.addColorStop(.48,'#59605b');bg.addColorStop(.76,'#877d69');bg.addColorStop(1,'#493d32');x.fillStyle=bg;x.fillRect(0,0,1000,700);
+let glow=x.createRadialGradient(330,180,20,420,300,570);glow.addColorStop(0,'rgba(255,226,173,.34)');glow.addColorStop(1,'rgba(255,226,173,0)');x.fillStyle=glow;x.fillRect(0,0,1000,700);
+// tabletop
+let floor=x.createLinearGradient(0,440,0,700);floor.addColorStop(0,'#826d55');floor.addColorStop(.18,'#6d5946');floor.addColorStop(1,'#382f29');x.fillStyle=floor;x.fillRect(0,470,1000,230);for(let i=0;i<180;i++){let yy=490+(i*37%205),xx=(i*139)%1000;x.strokeStyle=`rgba(232,195,142,${.025+(i%4)*.009})`;x.lineWidth=.7;x.beginPath();x.moveTo(xx,yy);x.lineTo(xx+30+(i%40),yy-1);x.stroke()}
+// cast shadow
+ell(525,565,270,42,'rgba(21,17,14,.48)');let sh=x.createRadialGradient(515,558,25,515,558,260);sh.addColorStop(0,'rgba(24,19,15,.36)');sh.addColorStop(1,'rgba(24,19,15,0)');ell(515,554,280,55,sh);
+// body breathe
+let breath=Math.sin(tt*2.15)*2.2, bob=Math.sin(tt*.72)*1.4;
+// rear ear
+let ear=x.createRadialGradient(0,0,4,0,0,65);ear.addColorStop(0,'#c17b5a');ear.addColorStop(.45,'#ad694f');ear.addColorStop(.72,'#99704e');ear.addColorStop(1,'#77583f');ell(645,313,57,64,ear,-.24);ell(645,313,34,42,'#bd806a',-.24);ell(646,315,22,30,'#cd9582',-.24);
+// rump + pear shaped torso
+let body=x.createRadialGradient(455,382,30,485,410,248);body.addColorStop(0,'#f4dfb2');body.addColorStop(.42,'#d4b786');body.addColorStop(.72,'#a77e53');body.addColorStop(1,'#6d5138');ell(500,420+bob,245,166+breath,body,-.06);
+// cream underside patch
+let cream=x.createRadialGradient(425,443,20,436,468,167);cream.addColorStop(0,'#f3e5c6');cream.addColorStop(.7,'#e5d1a8');cream.addColorStop(1,'rgba(191,157,112,.1)');ell(457,458+bob,173,111,cream,-.08);
+fur(500,420+bob,239,160,5800,919,['#fff0cc','#c6a16d','#8f6846','#e8d1a2','#f9e8c5','#b88d5b'],-.06);fur(456,462+bob,168,103,1550,149,['#fff2d4','#e8dab8','#c5a87d','#f4e8cb'],-.08);
+// shoulders and head
+let headGrad=x.createRadialGradient(353,322,22,380,354,151);headGrad.addColorStop(0,'#f6e3bc');headGrad.addColorStop(.5,'#dabd8d');headGrad.addColorStop(.82,'#ad8058');headGrad.addColorStop(1,'#73543a');ell(371,355+bob,135,126+breath*.4,headGrad,-.13);
+// cheek patches
+let cheek=x.createRadialGradient(315,389,5,320,402,86);cheek.addColorStop(0,'#f2e3c5');cheek.addColorStop(.62,'#e4cda5');cheek.addColorStop(1,'rgba(193,157,111,.12)');ell(317,399+bob,76,57,cheek,-.2);ell(423,395+bob,67,55,cheek,.16);
+// head fur coat
+fur(371,355+bob,132,123,3700,22,['#f5e7c9','#d9bd90','#b68b5e','#eee0bd','#a6794e','#dfc49a'],-.13);fur(317,399+bob,73,54,900,102,['#fff0d2','#e8d9bb','#c7a77c']);
+// facial blaze
+let blaze=x.createLinearGradient(348,250,400,410);blaze.addColorStop(0,'rgba(255,246,219,.85)');blaze.addColorStop(1,'rgba(251,234,199,.08)');ell(369,330+bob,38,89,blaze,-.18);
+// far ear
+ell(287,277+bob,35,41,'#9c694d',-.28);ell(287,279+bob,22,28,'#ce9580',-.28);ell(286,280+bob,12,17,'#dda99a',-.28);
+// paws tucked in front: little feet, toes
+for(const [px,py,r] of [[421,520,1],[365,520,.9],[601,501,.88]]){let pg=x.createRadialGradient(px-8,py-7,2,px,py,33);pg.addColorStop(0,'#f2d9bd');pg.addColorStop(.7,'#d3ad8c');pg.addColorStop(1,'#9c765b');ell(px,py,30*r,17*r,pg,-.12);fur(px,py,28*r,15*r,120,px*3,['#fff0da','#ddbea0','#b58e6a']);for(let j=0;j<3;j++){ell(px-12+j*10,py+10,3.4,2.2,'#b88473',-.1)}}
+// eye socket + eye facing viewer, glistening rounded bead
+ell(323,344+bob,20,23,'rgba(103,70,49,.24)',-.2);let eye=x.createRadialGradient(317,337,2,325,345,18);eye.addColorStop(0,'#5a3c2e');eye.addColorStop(.35,'#241b18');eye.addColorStop(.78,'#100d0c');eye.addColorStop(1,'#050505');ell(325,345+bob,13,16,eye,-.18);ell(329,340+bob,4.4,5.6,'rgba(255,255,245,.94)');ell(320,350+bob,1.8,2.1,'rgba(255,217,163,.8)');
+// eyelid blink
+let phase=(tt%6.2),blink=Math.max(0,1-Math.abs(phase-5.55)/.12);if(blink>0){x.save();x.beginPath();x.ellipse(325,345+bob,14,17,0,0,Math.PI*2);x.clip();ell(325,345+bob,16,18+blink*17,'#d9bd91');x.restore();x.beginPath();x.ellipse(325,345+bob,14,17,0,Math.PI,Math.PI*2);x.strokeStyle='#775438';x.lineWidth=2;x.stroke()}
+// muzzle and lips
+ell(294,406+bob,32,24,'rgba(248,235,212,.65)');ell(344,407+bob,34,23,'rgba(246,231,206,.68)');
+// nose, small moist pink leather
+let ng=x.createRadialGradient(309,397,1,309,402,14);ng.addColorStop(0,'#efb9a3');ng.addColorStop(.4,'#c98270');ng.addColorStop(1,'#8d534b');ell(309,402+bob,10,7.4+Math.sin(tt*7)*.45,ng,-.2);ell(306,400+bob,2.5,1.5,'rgba(255,231,210,.78)',-.3);
+// mouth philtrum and fine lip
+x.beginPath();x.moveTo(309,408+bob);x.quadraticCurveTo(307,418+bob,299,419+bob);x.quadraticCurveTo(309,425+bob,319,419+bob);x.strokeStyle='#795247';x.lineWidth=1.7;x.stroke();ell(300,419+bob,2.3,1.6,'#594039');ell(319,419+bob,2.3,1.6,'#594039');
+// whiskers shimmer, gentle twitch
+let twitch=Math.sin(tt*4.6)*1.8;for(let side of [-1,1])for(let i=0;i<5;i++){let sy=408+i*4+bob,sx=side<0?301:320,ex=sx+side*(48+(i%3)*10),ey=sy+(i-2)*11+twitch*(i%2?1:-1);x.beginPath();x.moveTo(sx,sy);x.quadraticCurveTo(sx+side*22,sy+(i-2)*2,ex,ey);x.strokeStyle=`rgba(239,230,210,${.58-i*.04})`;x.lineWidth=.65;x.stroke()}
+// whisker follicles
+for(let i=0;i<4;i++){ell(291+(i%2)*7,407+Math.floor(i/2)*7+bob,1.15,1.15,'#9e7861')}
+// fine face fur strokes
+fur(362,367+bob,119,106,650,33,['#fff3db','#bb9367','#ecd7b1','#986f4b']);
+// ambient motes and vignette
+for(let i=0;i<20;i++){let px=(i*173+Math.sin(tt*.25+i)*12)%1000,py=(i*83+tt*(3+i%3))%420;x.fillStyle=`rgba(255,230,177,${.12+(i%3)*.05})`;x.beginPath();x.arc(px,py,1+(i%3)*.45,0,7);x.fill()}
+let vig=x.createRadialGradient(500,340,230,500,340,610);vig.addColorStop(0,'rgba(5,9,12,0)');vig.addColorStop(1,'rgba(6,8,10,.48)');x.fillStyle=vig;x.fillRect(0,0,1000,700);x.restore();requestAnimationFrame(draw)}requestAnimationFrame(draw);
+})();</script></body></html>

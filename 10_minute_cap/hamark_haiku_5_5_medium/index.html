@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hamster Benchmark - Haiku 5.5 Medium</title>
+<style>
+  html,body{margin:0;height:100%;background:#1c130d;overflow:hidden}
+  canvas{display:block;width:100vw;height:100vh}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+(() => {
+const TAU = Math.PI * 2;
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+let W, H, DPR, bgCanvas;
+
+// Fur palette: golden agouti-style hamster tones
+const FUR = [
+  [196,139,84],[178,117,66],[150,93,52],[222,177,120],
+  [92,58,34],[236,208,166],[160,104,58],[120,76,42]
+];
+
+const rand = Math.random;
+const rr = (a, b) => a + (b - a) * rand();
+
+function makeCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  return c;
+}
+
+// Fur: short tapered strokes inside a clipped ellipse, pointing outward and slightly downward
+function fur(g, x, y, rx, ry, n, lmin, lmax, down, alphaMul = 1) {
+  g.save();
+  g.beginPath();
+  g.ellipse(x, y, rx, ry, 0, 0, TAU);
+  g.clip();
+  g.lineCap = 'round';
+  for (let i = 0; i < n; i++) {
+    const a = rand() * TAU;
+    const d = Math.sqrt(rand());
+    const px = x + Math.cos(a) * rx * d;
+    const py = y + Math.sin(a) * ry * d;
+    let nx = Math.cos(a) / rx, ny = Math.sin(a) / ry;
+    const m = Math.hypot(nx, ny) || 1;
+    nx /= m; ny /= m;
+    let dx = nx * 0.7 + rr(-0.25, 0.25);
+    let dy = ny * 0.7 + down + rr(-0.25, 0.25);
+    const dm = Math.hypot(dx, dy) || 1;
+    dx /= dm; dy /= dm;
+    const L = rr(lmin, lmax);
+    const ex = px + dx * L, ey = py + dy * L;
+    const bend = rr(-L * 0.35, L * 0.35);
+    const c = FUR[(rand() * FUR.length) | 0];
+    g.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},${rr(0.10, 0.40) * alphaMul})`;
+    g.lineWidth = rr(0.4, 1.1);
+    g.beginPath();
+    g.moveTo(px, py);
+    g.quadraticCurveTo(px + dx * L * 0.5 - dy * bend, py + dy * L * 0.5 + dx * bend, ex, ey);
+    g.stroke();
+  }
+  g.restore();
+}
+
+// Soft volume shading toward the rim of an ellipse
+function shade(g, x, y, rx, ry, inner, alpha) {
+  g.save();
+  g.translate(x, y);
+  g.scale(rx, ry);
+  const gr = g.createRadialGradient(0, 0, inner, 0, 0, 1);
+  gr.addColorStop(0, 'rgba(40,18,6,0)');
+  gr.addColorStop(1, `rgba(40,18,6,${alpha})`);
+  g.beginPath();
+  g.arc(0, 0, 1, 0, TAU);
+  g.fillStyle = gr;
+  g.fill();
+  g.restore();
+}
+
+function ellipsePath(g, x, y, rx, ry) {
+  g.beginPath();
+  g.ellipse(x, y, rx, ry, 0, 0, TAU);
+}
+
+// Sprites are baked in local units: 1 unit = 1.5 sprite px, origin at sprite centre
+const SPR = 600, SS = 1.5;
+let bodySpr, headSpr;
+
+function bodyGrad(g) {
+  const gr = g.createLinearGradient(0, -70, 0, 165);
+  gr.addColorStop(0, '#c48b55');
+  gr.addColorStop(0.6, '#a66d3f');
+  gr.addColorStop(1, '#6f4226');
+  return gr;
+}
+
+function headGrad(g) {
+  const gr = g.createRadialGradient(-35, -105, 10, 0, -70, 128);
+  gr.addColorStop(0, '#dca870');
+  gr.addColorStop(0.55, '#b57a47');
+  gr.addColorStop(1, '#7a4a2a');
+  return gr;
+}
+
+function drawBody(g) {
+  // Hind feet, tucked behind the body
+  for (const s of [-1, 1]) {
+    const gr = g.createRadialGradient(s * 96, 140, 4, s * 92, 150, 46);
+    gr.addColorStop(0, '#b98255');
+    gr.addColorStop(1, '#7a4a2a');
+    ellipsePath(g, s * 92, 150, 44, 26);
+    g.fillStyle = gr;
+    g.fill();
+    fur(g, s * 92, 150, 44, 26, 160, 3, 7, 0.15);
+    g.strokeStyle = 'rgba(60,32,16,0.35)';
+    g.lineWidth = 0.7;
+    for (const k of [-18, -6, 6, 18]) {
+      g.beginPath();
+      g.moveTo(s * 92 + k, 162);
+      g.lineTo(s * 92 + k * 0.9, 172);
+      g.stroke();
+    }
+  }
+
+  // Main body
+  ellipsePath(g, 0, 40, 150, 115);
+  g.fillStyle = bodyGrad(g);
+  g.fill();
+  fur(g, 0, 40, 150, 115, 1900, 4, 11, 0.15);
+  shade(g, 0, 40, 150, 115, 0.55, 0.5);
+  g.save();
+  ellipsePath(g, 0, 40, 150, 115);
+  g.clip();
+  // Upper-left light sheen
+  const sheen = g.createRadialGradient(-70, -15, 4, -70, -15, 130);
+  sheen.addColorStop(0, 'rgba(255,230,190,0.20)');
+  sheen.addColorStop(1, 'rgba(255,230,190,0)');
+  g.fillStyle = sheen;
+  g.fillRect(-200, -200, 400, 400);
+  g.restore();
+
+  // Cream belly
+  ellipsePath(g, 0, 62, 92, 80);
+  const belly = g.createRadialGradient(0, 50, 5, 0, 62, 94);
+  belly.addColorStop(0, 'rgba(246,226,196,1)');
+  belly.addColorStop(0.7, 'rgba(236,210,172,0.95)');
+  belly.addColorStop(1, 'rgba(230,200,160,0)');
+  g.fillStyle = belly;
+  g.fill();
+  fur(g, 0, 62, 92, 80, 520, 3, 8, 0.1, 0.9);
+}
+
+function drawHead(g) {
+  // Ears
+  for (const s of [-1, 1]) {
+    const ex = s * 84, ey = -136;
+    ellipsePath(g, ex, ey, 34, 36);
+    g.fillStyle = headGrad(g);
+    g.fill();
+    fur(g, ex, ey, 34, 36, 260, 3, 7, 0.3);
+    shade(g, ex, ey, 34, 36, 0.5, 0.4);
+    // Inner ear
+    const ix = s * 80, iy = -134;
+    const ig = g.createRadialGradient(ix, iy, 2, ix, iy, 24);
+    ig.addColorStop(0, '#f2bcb2');
+    ig.addColorStop(1, '#b8706a');
+    ellipsePath(g, ix, iy, 20, 23);
+    g.fillStyle = ig;
+    g.fill();
+  }
+
+  // Head
+  ellipsePath(g, 0, -70, 112, 92);
+  g.fillStyle = headGrad(g);
+  g.fill();
+  fur(g, 0, -70, 112, 92, 1900, 3, 9, 0.05);
+  shade(g, 0, -70, 112, 92, 0.6, 0.5);
+
+  g.save();
+  ellipsePath(g, 0, -70, 112, 92);
+  g.clip();
+  // Cheek pouches: soft pale bulges
+  for (const s of [-1, 1]) {
+    const cg = g.createRadialGradient(s * 62, -46, 2, s * 62, -46, 48);
+    cg.addColorStop(0, 'rgba(240,212,172,0.65)');
+    cg.addColorStop(1, 'rgba(240,212,172,0)');
+    g.fillStyle = cg;
+    g.fillRect(-200, -200, 400, 400);
+  }
+  // Muzzle
+  const mg = g.createRadialGradient(0, -34, 2, 0, -34, 50);
+  mg.addColorStop(0, 'rgba(246,224,190,0.55)');
+  mg.addColorStop(1, 'rgba(246,224,190,0)');
+  g.fillStyle = mg;
+  g.fillRect(-200, -200, 400, 400);
+  // Forehead sheen
+  const fg = g.createRadialGradient(-30, -115, 4, -30, -115, 60);
+  fg.addColorStop(0, 'rgba(255,235,200,0.18)');
+  fg.addColorStop(1, 'rgba(255,235,200,0)');
+  g.fillStyle = fg;
+  g.fillRect(-200, -200, 400, 400);
+  g.restore();
+
+  for (const s of [-1, 1]) fur(g, s * 62, -46, 46, 38, 180, 2, 5, 0.1, 0.8);
+  fur(g, 0, -34, 48, 30, 160, 2, 5, 0.1, 0.8);
+}
+
+function bake() {
+  bodySpr = makeCanvas(SPR, SPR);
+  headSpr = makeCanvas(SPR, SPR);
+  for (const [spr, fn] of [[bodySpr, drawBody], [headSpr, drawHead]]) {
+    const g = spr.getContext('2d');
+    g.setTransform(SS, 0, 0, SS, SPR / 2, SPR / 2);
+    fn(g);
+  }
+}
+
+function buildBackground() {
+  bgCanvas = makeCanvas(Math.round(W * DPR), Math.round(H * DPR));
+  const g = bgCanvas.getContext('2d');
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  // Warm wall
+  const wall = g.createRadialGradient(W * 0.45, H * 0.3, 20, W * 0.5, H * 0.4, Math.max(W, H) * 0.75);
+  wall.addColorStop(0, '#5a4130');
+  wall.addColorStop(1, '#1c130d');
+  g.fillStyle = wall;
+  g.fillRect(0, 0, W, H);
+
+  // Wooden surface
+  const floorY = H * 0.78;
+  const wood = g.createLinearGradient(0, floorY, 0, H);
+  wood.addColorStop(0, '#8a6040');
+  wood.addColorStop(1, '#4a301f');
+  g.fillStyle = wood;
+  g.fillRect(0, floorY, W, H - floorY);
+  g.strokeStyle = 'rgba(40,22,12,0.18)';
+  g.lineWidth = 1;
+  for (let i = 0; i < 40; i++) {
+    const y = floorY + rr(0, H - floorY);
+    g.beginPath();
+    g.moveTo(0, y);
+    for (let x = 0; x <= W; x += 40) g.lineTo(x, y + Math.sin(x * 0.01 + y) * 2);
+    g.stroke();
+  }
+
+  // Soft key light pool
+  const pool = g.createRadialGradient(W * 0.42, H * 0.3, 10, W * 0.5, H * 0.5, Math.min(W, H) * 0.6);
+  pool.addColorStop(0, 'rgba(255,222,172,0.16)');
+  pool.addColorStop(1, 'rgba(255,222,172,0)');
+  g.fillStyle = pool;
+  g.fillRect(0, 0, W, H);
+
+  // Vignette
+  const vg = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.6)');
+  g.fillStyle = vg;
+  g.fillRect(0, 0, W, H);
+}
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  cv.width = Math.round(W * DPR);
+  cv.height = Math.round(H * DPR);
+  buildBackground();
+}
+
+// Blink and grooming state
+let blinkT = -10, nextBlink = 2.0;
+const GROOM_START = 10, GROOM_LEN = 4.5, GROOM_PERIOD = 22;
+
+function eye(x, y, gx, gy, blink) {
+  const R = 12.5;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, R, 0, TAU);
+  ctx.fillStyle = '#0d0705';
+  ctx.fill();
+  ctx.clip();
+  // Iris
+  const ix = x + gx, iy = y + gy;
+  const ig = ctx.createRadialGradient(ix, iy, 1, ix, iy, 11);
+  ig.addColorStop(0, '#1a0e06');
+  ig.addColorStop(0.55, '#3b2416');
+  ig.addColorStop(1, '#6b4426');
+  ctx.beginPath();
+  ctx.arc(ix, iy, 10.5, 0, TAU);
+  ctx.fillStyle = ig;
+  ctx.fill();
+  // Pupil
+  ctx.beginPath();
+  ctx.arc(ix, iy, 5.5, 0, TAU);
+  ctx.fillStyle = '#050302';
+  ctx.fill();
+  // Specular highlights
+  ctx.beginPath();
+  ctx.arc(ix - 3.8, iy - 4.2, 2.9, 0, TAU);
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(ix + 4, iy + 3.6, 1.2, 0, TAU);
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.fill();
+  // Eyelid (closes from the top)
+  if (blink > 0) {
+    ctx.fillStyle = '#a8703f';
+    ctx.fillRect(x - R - 1, y - R - 1, 2 * R + 2, (2 * R + 2) * blink);
+    ctx.beginPath();
+    ctx.moveTo(x - R, y - R + (2 * R) * blink);
+    ctx.lineTo(x + R, y - R + (2 * R) * blink);
+    ctx.strokeStyle = 'rgba(40,20,10,0.7)';
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+  }
+  ctx.restore();
+  // Dark eye rim and lid crease
+  ctx.beginPath();
+  ctx.arc(x, y, R, 0, TAU);
+  ctx.strokeStyle = 'rgba(30,15,8,0.8)';
+  ctx.lineWidth = 0.9;
+  ctx.stroke();
+}
+
+function paw(x, y, rx, ry, rot, alpha) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  const g = ctx.createRadialGradient(-6, -4, 3, 0, 0, rx + 4);
+  g.addColorStop(0, '#e2b993');
+  g.addColorStop(1, '#9a6a44');
+  ctx.beginPath();
+  ctx.ellipse(0, 0, rx, ry, 0, 0, TAU);
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(70,40,22,0.35)';
+  ctx.lineWidth = 0.7;
+  for (const k of [-rx * 0.5, 0, rx * 0.5]) {
+    ctx.beginPath();
+    ctx.moveTo(k, ry * 0.2);
+    ctx.quadraticCurveTo(k * 1.05, ry * 0.7, k * 0.95, ry * 0.95);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function frame(ms) {
+  const t = ms / 1000;
+  const cx = W / 2, cy = H * 0.5 + H * 0.02;
+  const SC = Math.min(W, H) / 420;
+
+  // Blink schedule
+  if (t > nextBlink) {
+    blinkT = t;
+    nextBlink = t + rr(2.4, 5.2);
+  }
+  const bp = (t - blinkT) / 0.17;
+  const blink = bp >= 0 && bp <= 1 ? Math.sin(bp * Math.PI) : 0;
+
+  const breath = Math.sin(t * TAU / 3.4);
+  const shiftX = Math.sin(t * 0.21) * 2.5;
+  const yaw = Math.sin(t * 0.33) * 0.024 + Math.sin(t * 0.9) * 0.007;
+  const gx = Math.sin(t * 0.4) * 2.2;
+  const gy = Math.sin(t * 0.27 + 1) * 1.0;
+  const twitch = Math.sin(t * 9) * 0.6 * Math.max(0, Math.sin(t * 0.5));
+  const gp = (t % GROOM_PERIOD) - GROOM_START;
+  const lift = gp > 0 && gp < GROOM_LEN ? Math.sin((gp / GROOM_LEN) * Math.PI) : 0;
+
+  // Background, screen space
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(bgCanvas, 0, 0, cv.width, cv.height);
+
+  // Local units: 400 wide hamster box, origin at hamster centre
+  ctx.setTransform(DPR * SC, 0, 0, DPR * SC, DPR * cx, DPR * cy);
+
+  // Contact shadow
+  ctx.save();
+  ctx.translate(0, 178);
+  ctx.scale(230, 34);
+  const sh = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+  sh.addColorStop(0, 'rgba(0,0,0,0.65)');
+  sh.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = sh;
+  ctx.beginPath();
+  ctx.arc(0, 0, 1, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+
+  // Body: breathing expands the torso from its base
+  ctx.save();
+  ctx.translate(shiftX, 0);
+  ctx.translate(0, 150);
+  ctx.scale(1, 1 + breath * 0.008);
+  ctx.translate(0, -150);
+  ctx.drawImage(bodySpr, -200, -200, 400, 400);
+  // Resting front paws
+  paw(-56, 118 + breath * 0.6, 30, 20, 0.05, 1);
+  paw(56, 118 + breath * 0.6, 30, 20, -0.05, 1 - Math.min(1, lift * 3));
+  ctx.restore();
+
+  // Head: follows breath, yaw and weight shift
+  ctx.save();
+  ctx.translate(shiftX * 1.3, 0);
+  ctx.translate(0, 60);
+  ctx.rotate(yaw);
+  ctx.translate(0, -60);
+  ctx.translate(0, -breath * 2.2);
+  ctx.drawImage(headSpr, -200, -200, 400, 400);
+
+  // Eyes
+  eye(-40, -82, gx, gy, blink);
+  eye(40, -82, gx, gy, blink);
+
+  // Nose with subtle twitch
+  const nt = 1 + Math.max(0, twitch) * 0.04;
+  ctx.save();
+  ctx.translate(0, -53);
+  ctx.scale(nt, nt);
+  const ng = ctx.createRadialGradient(-2, -2, 1, 0, 0, 9);
+  ng.addColorStop(0, '#5a3530');
+  ng.addColorStop(1, '#1f1010');
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 8.5, 6.2, 0, 0, TAU);
+  ctx.fillStyle = ng;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(-2.6, -2.4, 2.2, 0, TAU);
+  ctx.fillStyle = 'rgba(255,255,255,0.45)';
+  ctx.fill();
+  ctx.restore();
+
+  // Mouth
+  ctx.beginPath();
+  ctx.moveTo(0, -47);
+  ctx.lineTo(0, -43);
+  ctx.moveTo(-6, -40);
+  ctx.quadraticCurveTo(-3, -41, 0, -43);
+  ctx.moveTo(6, -40);
+  ctx.quadraticCurveTo(3, -41, 0, -43);
+  ctx.strokeStyle = 'rgba(70,35,25,0.8)';
+  ctx.lineWidth = 0.8;
+  ctx.stroke();
+
+  // Whisker pads and whiskers
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 5; i++) {
+      const bx = s * 26, by = -46 + i * 2.6;
+      ctx.beginPath();
+      ctx.arc(bx, by, 0.9, 0, TAU);
+      ctx.fillStyle = 'rgba(60,30,20,0.5)';
+      ctx.fill();
+      const ex = s * (120 - i * 3), ey = -62 + (i - 2) * 11 + twitch * 2;
+      const mx = (bx + ex) / 2 + Math.sin(t * 1.3 + i) * 1.5;
+      const my = (by + ey) / 2 + Math.sin(t * 6 + i * 1.7) * 0.9 + twitch;
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.quadraticCurveTo(mx, my, ex, ey);
+      ctx.strokeStyle = 'rgba(238,228,212,0.7)';
+      ctx.lineWidth = 0.45;
+      ctx.stroke();
+    }
+  }
+
+  // Grooming: front paw lifts to the face
+  if (lift > 0.01) {
+    const px = 56 + (30 - 56) * lift;
+    const py = 118 + (-40 - 118) * lift;
+    paw(px, py, 14, 10, -0.6 * lift, 1);
+  }
+  ctx.restore();
+}
+
+function loop(ms) {
+  frame(ms);
+  requestAnimationFrame(loop);
+}
+
+window.addEventListener('resize', resize);
+resize();
+bake();
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
