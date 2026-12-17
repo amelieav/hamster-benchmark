@@ -71,61 +71,17 @@ float shadowSoft(vec3 wp, float rot){
 }
 `;
 
-// ------------------------------------------------------------------ fur (body + arms)
-HM.SRC = {};
-HM.SRC.furVS = `#version 300 es
-precision highp float;
-layout(location=0) in vec3 a_pos;
-layout(location=1) in vec3 a_nrm;
-layout(location=2) in vec3 a_comb;
-layout(location=3) in vec3 a_rest;
-layout(location=4) in vec4 a_fur;
-layout(location=5) in vec4 a_aux;
-uniform mat4 u_viewProj;
-uniform float u_layers, u_base, u_time;
-uniform vec3 u_wind;
-${SHADOW}
-out vec3 v_wp; out vec3 v_rest; out vec3 v_T; out vec3 v_N; out vec4 v_fur; out vec4 v_aux; out float v_h; out float v_sh;
-void main(){
-  float h = u_base > 0.5 ? 0.0 : (float(gl_InstanceID)+1.0)/u_layers;
-  float len = a_fur.x;
-  vec3 N = normalize(a_nrm);
-  vec3 C = a_comb;
-  vec3 grav = vec3(0.0,-0.10,0.0) + u_wind;
-  float hb = pow(h, 1.35);
-  vec3 P = a_pos + len*(N*h + C*hb + grav*h*h);
-  vec3 T = normalize(N + C*1.35*pow(max(h,0.02),0.35) + grav*2.0*h);
-  float minY = 0.02 + 0.25*h*len;
-  if (P.y < minY) P.y = minY;
-  v_wp = P; v_rest = a_rest; v_T = T; v_N = N; v_fur = a_fur; v_aux = a_aux; v_h = h;
-  v_sh = shadowAt(P, 0.12 + len*0.55, 14.0, 0.0);
-  gl_Position = u_viewProj*vec4(P,1.0);
-}`;
-
-HM.SRC.furFS = `#version 300 es
-precision highp float;
-precision highp sampler3D;
-in vec3 v_wp; in vec3 v_rest; in vec3 v_T; in vec3 v_N; in vec4 v_fur; in vec4 v_aux; in float v_h; in float v_sh;
-${LIGHTS}
-uniform sampler3D u_strand;
-uniform sampler3D u_clump;
-uniform vec4 u_furScale;   // guard scale, underfur scale, clump scale, clump cells per tile
-uniform float u_base;
-uniform vec3 u_noseTip;
-uniform float u_kind;      // 0 body, 1 limb
-out vec4 o;
-
+const HAIR = `
 vec3 furPalette(float t, float ventral, float stripe, float tone, float guard, vec3 ids){
-  vec3 root = mix(vec3(0.085,0.075,0.075), vec3(0.30,0.29,0.28), ventral);
-  vec3 band = mix(vec3(0.64,0.31,0.090), vec3(0.82,0.78,0.69), ventral);
+  vec3 root = mix(vec3(0.13,0.12,0.115), vec3(0.34,0.33,0.31), ventral);
+  vec3 band = mix(vec3(0.43,0.205,0.062), vec3(0.74,0.70,0.62), ventral);
   band = mix(band, vec3(0.22,0.13,0.07), stripe);
-  vec3 c = mix(root, band, smoothstep(0.05, 0.38, t));
+  vec3 c = mix(root, band, smoothstep(0.04, 0.36, t));
   // agouti ticking: a few guard hairs end in a darker brown tip
-  float tick = guard * step(0.62, ids.y) * (1.0 - ventral) * (1.0 - stripe);
-  c = mix(c, c*vec3(0.38, 0.30, 0.26), tick*smoothstep(0.72, 0.92, t));
+  float tick = guard * step(0.5, ids.y) * (1.0 - ventral) * (1.0 - stripe);
+  c = mix(c, c*vec3(0.34, 0.26, 0.21), tick*smoothstep(0.6, 0.9, t));
   // paler, sun-bleached tips on some underfur
-  c = mix(c, c*1.15 + vec3(0.02,0.018,0.012), (1.0-guard)*smoothstep(0.7,1.0,t)*step(0.55, ids.z));
-  return c * tone * (0.88 + 0.24*ids.z);
+  return c * tone * (0.84 + 0.32*ids.z);
 }
 
 vec3 hairLight(vec3 alb, vec3 T, vec3 N, vec3 V, vec3 L, vec3 Lc, float sh, float occ){
@@ -140,10 +96,64 @@ vec3 hairLight(vec3 alb, vec3 T, vec3 N, vec3 V, vec3 L, vec3 Lc, float sh, floa
   float s1 = pow(sqrt(max(0.0, 1.0 - a1*a1)), 110.0);
   float s2 = pow(sqrt(max(0.0, 1.0 - a2*a2)), 28.0);
   float mask = smoothstep(-0.25, 0.35, NL);
-  vec3 spec = (vec3(0.085)*s1 + alb*0.42*s2) * mask;
+  vec3 spec = (vec3(0.13)*s1 + alb*0.55*s2) * mask;
   return Lc * sh * (alb*diff + spec) * occ;
 }
+`;
 
+// ------------------------------------------------------------------ fur (body + arms)
+HM.SRC = {};
+HM.SRC.furVS = `#version 300 es
+precision highp float;
+layout(location=0) in vec3 a_pos;
+layout(location=1) in vec3 a_nrm;
+layout(location=2) in vec3 a_comb;
+layout(location=3) in vec3 a_rest;
+layout(location=4) in vec4 a_fur;
+layout(location=5) in vec4 a_aux;
+layout(location=6) in vec3 a_rcomb;
+uniform mat4 u_viewProj;
+uniform float u_layers, u_base, u_time, u_hMax;
+uniform vec3 u_wind;
+${SHADOW}
+out vec3 v_wp; out vec3 v_rest; out vec3 v_T; out vec3 v_N; out vec4 v_fur; out vec4 v_aux; out float v_h; out float v_sh; out vec3 v_rc;
+void main(){
+  float h = u_base > 0.5 ? 0.0 : (float(gl_InstanceID)+1.0)/u_layers*u_hMax;
+  v_rc = a_rcomb*a_fur.x;
+  float len = a_fur.x;
+  vec3 N = normalize(a_nrm);
+  vec3 C = a_comb;
+  vec3 grav = vec3(0.0,-0.10,0.0) + u_wind;
+  float hb = pow(h, 1.35);
+  vec3 P = a_pos + len*(N*h*0.8 + C*hb*1.2 + grav*h*h);
+  vec3 T = normalize(N*0.8 + C*1.62*pow(max(h,0.02),0.35) + grav*2.0*h);
+  // hair pressed against the floor splays outward instead of passing through it
+  float minY = 0.02 + 0.22*h*len;
+  if (P.y < minY) {
+    vec2 out2 = N.xz/max(length(N.xz), 1e-3);
+    P.xz += out2*(minY - P.y)*0.9;
+    P.y = minY;
+    T = normalize(vec3(out2.x, 0.15, out2.y) + T*0.3);
+  }
+  v_wp = P; v_rest = a_rest; v_T = T; v_N = N; v_fur = a_fur; v_aux = a_aux; v_h = h;
+  v_sh = shadowAt(P, 0.12 + len*0.55, 14.0, 0.0);
+  gl_Position = u_viewProj*vec4(P,1.0);
+}`;
+
+HM.SRC.furFS = `#version 300 es
+precision highp float;
+precision highp sampler3D;
+in vec3 v_wp; in vec3 v_rest; in vec3 v_T; in vec3 v_N; in vec4 v_fur; in vec4 v_aux; in float v_h; in float v_sh; in vec3 v_rc;
+${LIGHTS}
+uniform sampler3D u_strand;
+uniform sampler3D u_clump;
+uniform vec4 u_furScale;   // guard scale, underfur scale, clump scale, clump cells per tile
+uniform float u_base;
+uniform vec3 u_noseTip;
+uniform float u_kind;      // 0 body, 1 limb
+out vec4 o;
+
+${HAIR}
 void main(){
   vec3 V = normalize(u_camPos - v_wp);
   vec3 N = normalize(v_N);
@@ -153,8 +163,8 @@ void main(){
 
   if (u_base > 0.5) {
     // ---------------- skin under the coat / bare nose
-    vec3 root = mix(vec3(0.085,0.075,0.075), vec3(0.30,0.29,0.28), ventral);
-    vec3 band = mix(vec3(0.64,0.31,0.090), vec3(0.82,0.78,0.69), ventral);
+    vec3 root = mix(vec3(0.13,0.12,0.115), vec3(0.34,0.33,0.31), ventral);
+    vec3 band = mix(vec3(0.43,0.205,0.062), vec3(0.74,0.70,0.62), ventral);
     band = mix(band, vec3(0.22,0.13,0.07), stripe) * tone;
     float shortF = 1.0 - smoothstep(0.12, 0.6, len);
     vec3 alb = mix(mix(root, band*0.45, 0.45), band*0.6, shortF);
@@ -162,8 +172,11 @@ void main(){
     if (skin > 0.001) {
       vec3 nl = v_rest - u_noseTip;
       float az = abs(nl.z);
-      vec3 nose = vec3(0.56, 0.25, 0.23);
-      nose *= 0.85 + 0.3*vnoise(v_rest*90.0);
+      vec3 nose = vec3(0.42, 0.25, 0.22);
+      // fine cobbled texture of the rhinarium, darker in the creases
+      float cob = vnoise(v_rest*140.0);
+      nose *= 0.78 + 0.3*cob + 0.12*vnoise(v_rest*45.0);
+      nose = mix(nose*0.7, nose, smoothstep(0.25, 0.6, cob));
       // comma-shaped nostrils on the front of the pad
       vec2 q = vec2(az - 0.105, nl.y + 0.005);
       float ang = 0.75;
@@ -174,7 +187,7 @@ void main(){
       float groove = (1.0 - smoothstep(0.006, 0.022, az)) * smoothstep(0.06, -0.06, nl.y);
       vec3 nc = mix(nose, vec3(0.05,0.018,0.016), clamp(nostril + groove*0.7, 0.0, 1.0));
       alb = mix(alb, nc, skin);
-      rough = mix(rough, 0.28, skin);
+      rough = mix(rough, 0.34 + 0.12*(1.0 - cob), skin);
       specI = skin * (1.0 - nostril);
     }
     vec3 col = vec3(0.0);
@@ -191,6 +204,8 @@ void main(){
     }
     col += hemi(N) * alb * mix(0.5, 1.0, ao);
     col *= mix(1.0, ao, 0.35);
+    // what is seen between the hairs lies at the bottom of the coat: little light gets there
+    col *= mix(1.0, 0.32, smoothstep(0.35, 0.85, len)*(1.0 - skin));
     o = vec4(col, 1.0);
     return;
   }
@@ -204,45 +219,76 @@ void main(){
   float k = clamp(pow(h, 1.15)*0.86*v_aux.z, 0.0, 0.86);
   vec3 qs = q - toC*(k/(1.0 - k));
   // locks differ in length and the hairs at a lock's rim end a little shorter
-  float lockLen = mix(0.74, 1.0, fract(cl.a*7.31)) * (1.0 - 0.22*v_aux.z*smoothstep(0.35, 0.95, cd));
+  // flow streaks: tone and length vary in bands stretched along the direction the hair lies
+  vec3 cdir = v_rc/max(length(v_rc), 1e-4);
+  float along = dot(q, cdir);
+  vec3 across = q - cdir*along;
+  float flow = (vnoise(across*10.0 + cdir*along*2.2) - 0.5)*0.34 + (vnoise(across*26.0 + cdir*along*5.0 + 5.0) - 0.5)*0.18;
+  float lockLen = mix(0.74, 1.0, fract(cl.a*7.31)) * (1.0 - 0.22*v_aux.z*smoothstep(0.35, 0.95, cd)) * (1.0 + flow*0.5);
   float hh = h/lockLen;
-  if (hh > 1.0) discard;
-  float lockTone = 0.9 + 0.2*fract(cl.a*13.7);
+  float coat = hh <= 1.0 ? 1.0 : 0.0;
+  float lockTone = (0.85 + 0.30*fract(cl.a*13.7)) * (1.0 + flow);
+
+  // ---------------- awns: sparse guard hairs that stand more upright and poke out of the coat
+  vec3 qe = q + v_rc*pow(h, 1.35)*0.72;
+  // mip bias -2: averaged distance fields would erase the thin strands at normal viewing distance
+  vec4 e = texture(u_strand, qe*u_furScale.x*0.8 + vec3(0.71, 0.29, 0.47), -2.0);
+  float eLen = mix(0.8, 1.2, e.g);
+  float et = h/eLen;
+  float eR = 0.2*(1.0 - et*0.75);
+  float eA = (et < 1.0 && e.b > 0.62) ? clamp((eR - e.r)/max(fwidth(e.r), 0.03) + 0.5, 0.0, 1.0) : 0.0;
 
   // ---------------- guard hairs (long, fine, sparse) and underfur (dense, short, crimped)
-  vec4 g = texture(u_strand, qs*u_furScale.x);
+  vec4 g = texture(u_strand, qs*u_furScale.x, -2.0);
   float gLen = mix(0.55, 1.0, g.g);
   float gt = hh/gLen;
-  float gR = 0.30*(1.0 - pow(gt, 2.0)*0.85);
+  float gR = 0.29*(1.0 - pow(gt, 2.0)*0.85);
   float gw = max(fwidth(g.r), 0.03);
   float gA = gt < 1.0 ? clamp((gR - g.r)/gw + 0.5, 0.0, 1.0) : 0.0;
   gA *= 1.0 - 0.25*smoothstep(0.6, 1.0, gt);
 
   vec3 qc = qs + vec3(sin(h*31.0 + cl.a*40.0), cos(h*27.0 + cl.a*30.0), sin(h*23.0))*0.008;
-  vec4 u = texture(u_strand, qc*u_furScale.y + vec3(0.37, 0.61, 0.13));
+  vec4 u = texture(u_strand, qc*u_furScale.y + vec3(0.37, 0.61, 0.13), -2.0);
   float uLen = mix(0.35, 0.75, u.g);
   float ut = hh/uLen;
-  float uR = 0.46*(1.0 - pow(ut, 1.5)*0.75);
+  float uR = 0.45*(1.0 - pow(ut, 1.5)*0.75);
   float uw = max(fwidth(u.r), 0.03);
   float uA = ut < 1.0 ? clamp((uR - u.r)/uw + 0.5, 0.0, 1.0) : 0.0;
   uA *= 1.0 - 0.35*smoothstep(0.5, 1.0, ut);
+  gA *= coat; uA *= coat;
+  // strands smaller than a pixel: converge to their expected coverage instead of aliasing away
+  float fpG = length(fwidth(q*u_furScale.x));
+  float mG = smoothstep(0.3, 0.9, fpG), mU = smoothstep(0.3, 0.9, fpG*u_furScale.y/u_furScale.x);
+  float rG = 0.29*(1.0 - pow(hh/0.78, 2.0)*0.85), rU = 0.45*(1.0 - pow(hh/0.55, 1.5)*0.75);
+  gA = mix(gA, (1.0 - exp(-4.19*rG*rG*rG))*clamp((1.0 - hh)/0.45, 0.0, 1.0)*coat, mG);
+  uA = mix(uA, (1.0 - exp(-4.19*rU*rU*rU))*clamp((0.75 - hh)/0.4, 0.0, 1.0)*coat, mU);
+  eA = mix(eA, 0.38*(1.0 - exp(-4.19*0.004))*clamp((1.2 - h)/0.4, 0.0, 1.0), smoothstep(0.3, 0.9, fpG*0.8));
 
-  float alpha = max(gA, uA);
+  float alpha = max(max(gA, uA), eA);
+  // seen edge-on, the outer shells would stack into a solid rim: thin them (strand lines take over there)
+  alpha *= mix(1.0, mix(0.3, 1.0, smoothstep(0.0, 0.4, abs(dot(N, V)))), smoothstep(0.3, 0.9, h));
   if (alpha < 0.02) discard;
+  bool isE = eA > max(gA, uA);
   bool isG = gA >= uA;
-  float t = isG ? gt : ut;
-  vec3 ids = isG ? g.gba : u.gba;
-  vec3 alb = furPalette(t, ventral, stripe, tone, isG ? 1.0 : 0.0, ids) * lockTone;
+  float t = isE ? et : isG ? gt : ut;
+  vec3 ids = isE ? e.gba : isG ? g.gba : u.gba;
+  vec3 alb = furPalette(t, ventral, stripe, tone, (isG || isE) ? 1.0 : 0.0, ids) * (isE ? 1.0 : lockTone);
 
   vec3 T = normalize(v_T);
+  if (isE) T = normalize(mix(T, N, 0.6));
   // self-shadowing inside the coat: light reaching the roots is attenuated by the hair above
-  float depthOcc = mix(0.3, 1.0, pow(h, 0.75));
-  float aoS = mix(0.5, 1.0, ao);
+  float depthOcc = mix(0.22, 1.0, pow(min(h, 1.0), 0.7));
+  float aoS = mix(0.5, 1.0, ao) * mix(0.62, 1.0, smoothstep(0.0, 1.1, v_wp.y));
+  // the gaps between locks are deeper and darker
+  depthOcc *= mix(1.0, 0.7, smoothstep(0.45, 1.0, cd)*min(h, 1.0)*v_aux.z);
   float occ = depthOcc * aoS;
-  vec3 col = hairLight(alb, T, N, V, u_keyDir, u_keyCol, v_sh, occ)
-           + hairLight(alb, T, N, V, u_fillDir, u_fillCol, 1.0, occ)
-           + hairLight(alb, T, N, V, u_rimDir, u_rimCol, 1.0, occ);
-  col += hemi(N) * alb * aoS * depthOcc;
+  // each lock is a rounded bundle: tilt the shading normal away from its centre
+  vec3 away = -toC/max(length(toC), 1e-5);
+  vec3 Nl = normalize(N + away*0.55*smoothstep(0.15, 1.0, cd)*v_aux.z*min(h*1.6, 1.0));
+  vec3 col = hairLight(alb, T, Nl, V, u_keyDir, u_keyCol, v_sh, occ)
+           + hairLight(alb, T, Nl, V, u_fillDir, u_fillCol, 1.0, occ)
+           + hairLight(alb, T, Nl, V, u_rimDir, u_rimCol, 1.0, occ);
+  col += hemi(Nl) * alb * aoS * depthOcc;
   // light scattered through the fuzz on silhouettes (back/rim light)
   float edge = 1.0 - abs(dot(N, V));
   float back = pow(clamp(dot(-V, u_rimDir)*0.5 + 0.5, 0.0, 1.0), 2.0);
@@ -250,6 +296,77 @@ void main(){
   float backK = pow(clamp(dot(-V, u_keyDir)*0.5 + 0.5, 0.0, 1.0), 3.0);
   col += u_keyCol * alb * pow(edge, 3.0) * h * backK * 0.6 * v_sh;
   o = vec4(col, alpha);
+}`;
+
+// ------------------------------------------------------------------ stray hairs as sub-pixel lines (outline fuzz)
+HM.SRC.strandVS = `#version 300 es
+precision highp float;
+layout(location=0) in vec3 a_pos;
+layout(location=1) in vec3 a_nrm;
+layout(location=2) in vec3 a_comb;
+layout(location=4) in vec4 a_fur;
+layout(location=5) in vec4 a_aux;
+uniform mat4 u_viewProj;
+uniform vec3 u_camPos;
+uniform float u_seg, u_k, u_hMax, u_pxScale;
+${SHADOW}
+out vec3 v_wp; out vec3 v_T; out vec3 v_N; out vec4 v_fur; out float v_t; out float v_a; out float v_sh; out float v_ao; out vec3 v_ids;
+float hsh(float n){ return fract(sin(n)*43758.5453); }
+void main(){
+  float id = float(gl_InstanceID);
+  float j = mod(id, u_k);
+  float r1 = hsh(id*1.37 + 0.11), r2 = hsh(id*2.71 + 0.53), r3 = hsh(id*3.17 + 0.91), r4 = hsh(id*0.73 + 0.27);
+  vec3 N = normalize(a_nrm);
+  vec3 V = normalize(u_camPos - a_pos);
+  float len = a_fur.x;
+  float edge = 1.0 - abs(dot(N, V));
+  float vis = smoothstep(0.72, 0.93, edge) * smoothstep(0.08, 0.25, len) * (1.0 - a_aux.y);
+  if (vis < 0.01) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  vec3 t1 = normalize(cross(N, abs(N.y) < 0.9 ? vec3(0,1,0) : vec3(1,0,0)));
+  vec3 t2 = cross(N, t1);
+  vec3 root = a_pos + (t1*(r1 - 0.5) + t2*(r2 - 0.5))*0.1 - N*0.02;
+  vec3 C = a_comb + (t1*(r3 - 0.5) + t2*(r4 - 0.5))*0.45;
+  float erect = mix(0.65, 1.0, r2);
+  float hEnd = u_hMax*mix(0.45, 0.95, r1*0.5 + r3*0.5);
+  float k = float(gl_VertexID/2 + gl_VertexID%2);
+  float t = k/u_seg;
+  float h = t*hEnd;
+  vec3 grav = vec3(0.0, -0.10, 0.0);
+  vec3 P = root + len*(N*h*erect + C*pow(h, 1.35)*1.2 + grav*h*h);
+  vec3 T = normalize(N*erect + C*1.62*pow(max(h,0.02),0.35) + grav*2.0*h);
+  float minY = 0.02 + 0.22*h*len;
+  if (P.y < minY) {
+    vec2 out2 = N.xz/max(length(N.xz), 1e-3);
+    P.xz += out2*(minY - P.y)*0.9;
+    P.y = minY;
+    T = normalize(vec3(out2.x, 0.15, out2.y) + T*0.3);
+  }
+  // a guard hair is ~0.004 cm across: coverage of the 1-px line
+  float dist = length(u_camPos - P);
+  float cov = clamp(0.0035/(dist*u_pxScale), 0.06, 0.6);
+  v_a = vis * cov * (1.0 - 0.6*t*t);
+  v_wp = P; v_T = T; v_N = N; v_fur = a_fur; v_t = t; v_ao = a_aux.x;
+  v_ids = vec3(r1, r3, r4);
+  v_sh = shadowAt(P, 0.12 + len*0.55, 14.0, 0.0);
+  gl_Position = u_viewProj*vec4(P, 1.0);
+}`;
+
+HM.SRC.strandFS = `#version 300 es
+precision highp float;
+in vec3 v_wp; in vec3 v_T; in vec3 v_N; in vec4 v_fur; in float v_t; in float v_a; in float v_sh; in float v_ao; in vec3 v_ids;
+${LIGHTS}
+${HAIR}
+out vec4 o;
+void main(){
+  vec3 V = normalize(u_camPos - v_wp);
+  vec3 N = normalize(v_N), T = normalize(v_T);
+  vec3 alb = furPalette(v_t, v_fur.y, v_fur.z, v_fur.w, 1.0, v_ids);
+  float occ = mix(0.3, 1.0, smoothstep(0.0, 0.6, v_t)) * mix(0.6, 1.0, v_ao);
+  vec3 col = hairLight(alb, T, N, V, u_keyDir, u_keyCol, v_sh, occ)
+           + hairLight(alb, T, N, V, u_fillDir, u_fillCol, 1.0, occ)
+           + hairLight(alb, T, N, V, u_rimDir, u_rimCol, 1.0, occ);
+  col += hemi(N) * alb * occ;
+  o = vec4(col, v_a);
 }`;
 
 // ------------------------------------------------------------------ shadow depth
@@ -378,7 +495,7 @@ void main(){
   float edgeDist = min(abs(a - up), abs(a - lo));
   if (d.z < 0.0) edgeDist = 1.0;
   vec3 N = normalize(v_N); vec3 V = normalize(u_camPos - v_wp);
-  float margin = 1.0 - smoothstep(0.03, 0.12, edgeDist);
+  float margin = 1.0 - smoothstep(0.05, 0.2, edgeDist);
   float hair = vnoise(v_lp*vec3(260.0, 60.0, 260.0));
   vec3 alb = mix(u_furCol*(0.55 + 0.6*hair), vec3(0.018, 0.012, 0.01), margin);
   float sh = shadowAt(v_wp, 0.05, 6.0, 0.0);
@@ -401,14 +518,29 @@ void main(){
   vec3 N = normalize(v_N); vec3 V = normalize(u_camPos - v_wp);
   bool front = gl_FrontFacing;
   if (!front) N = -N;
-  float u = v_ex.x;
-  float hair = vnoise(v_lp*vec3(90.0, 260.0, 90.0));
-  float hair2 = vnoise(v_lp*vec3(200.0, 500.0, 200.0));
-  vec3 inner = vec3(0.25, 0.155, 0.135)*(0.85 + 0.3*vnoise(v_lp*40.0));
-  inner = mix(inner, vec3(0.13, 0.085, 0.065), smoothstep(0.7, 1.0, u)*0.8);   // darker, finely haired rim
-  inner = mix(inner, inner*0.5, smoothstep(0.55, 1.0, 1.0-u));                // deep bowl shade
-  inner *= 0.9 + 0.2*hair2;
-  vec3 outer = mix(vec3(0.075, 0.05, 0.038), vec3(0.17, 0.10, 0.055), hair) * (0.8 + 0.4*hair2);
+  float u = v_ex.x, ang = v_ex.y;
+  // fine hairs radiate from the base toward the rim
+  float hair = vnoise(vec3(ang*520.0, u*9.0, 0.5));
+  float hair2 = vnoise(vec3(ang*1100.0, u*16.0, 3.5));
+  float strands = smoothstep(0.45, 0.85, hair)*0.6 + smoothstep(0.5, 0.9, hair2)*0.4;
+  // the rim is a fringe of short hairs, not a cut edge (alpha goes to coverage)
+  float fringe = vnoise(vec3(ang*900.0, 0.0, 1.5))*0.75 + vnoise(vec3(ang*2300.0, 0.0, 6.5))*0.25;
+  float alpha = 1.0 - smoothstep(0.0, 0.08, (u - 0.9) - 0.085*fringe);
+  if (alpha < 0.01) discard;
+  // thin skin: faint radial ridges and wrinkles, as a screen-space bump
+  float hgt = (vnoise(vec3(ang*60.0, u*5.0, 2.0)) + 0.5*vnoise(vec3(ang*150.0, u*14.0, 9.0)))*0.006 + strands*0.0015;
+  vec3 dpdx = dFdx(v_wp), dpdy = dFdy(v_wp);
+  vec3 r1 = cross(dpdy, N), r2 = cross(N, dpdx);
+  float det = dot(dpdx, r1);
+  N = normalize(abs(det)*N - sign(det)*(dFdx(hgt)*r1 + dFdy(hgt)*r2));
+  float vein = smoothstep(0.03, 0.0, abs(vnoise(vec3(ang*14.0, u*3.0, 7.0)) - 0.5)) * (1.0 - u) * 0.6;
+  vec3 inner = vec3(0.16, 0.125, 0.115)*(0.88 + 0.24*vnoise(v_lp*35.0));
+  inner = mix(inner, vec3(0.24, 0.10, 0.09), vein);
+  inner = mix(inner, inner*0.45, smoothstep(0.5, 1.0, 1.0-u));                // deep bowl shade
+  vec3 rimHair = vec3(0.10, 0.07, 0.055);
+  inner = mix(inner, rimHair*(0.7 + 0.6*strands), smoothstep(0.62, 0.95, u)*0.85); // haired rim
+  inner *= 0.86 + 0.3*strands*u;
+  vec3 outer = mix(vec3(0.06, 0.045, 0.036), vec3(0.15, 0.095, 0.06), strands);
   vec3 alb = front ? inner : outer;
   float sh = shadowAt(v_wp, 0.04, 6.0, 0.0);
   vec3 col = vec3(0.0);
@@ -421,12 +553,12 @@ void main(){
     col += Cs[i]*alb*clamp((NL+0.3)/1.3, 0.0, 1.0);
     // light passing through the ear membrane
     float tr = clamp(-NL, 0.0, 1.0);
-    col += Cs[i]*vec3(0.80, 0.26, 0.15)*tr*thin*0.28;
+    col += Cs[i]*vec3(0.80, 0.30, 0.18)*tr*thin*0.18;
     vec3 H = normalize(L + V);
-    col += Cs[i]*(front ? 0.05 : 0.02)*pow(max(dot(N,H),0.0), front ? 40.0 : 12.0)*max(NL,0.0);
+    col += Cs[i]*(front ? 0.03 : 0.015)*pow(max(dot(N,H),0.0), front ? 30.0 : 10.0)*max(NL,0.0);
   }
   col += hemi(N)*alb*mix(0.5, 1.0, u);
-  o = vec4(col, 1.0);
+  o = vec4(col, alpha);
 }`;
 
 // ------------------------------------------------------------------ whiskers (screen-space ribbons)
@@ -583,7 +715,11 @@ void main(){
   c.b = texture(u_color, uv + dc*ca).b;
   c += texture(u_bloom, uv).rgb*0.06;
   c *= u_exposure;
-  c = aces(c);
+  // filmic curve, partly applied to luminance only so saturated golds don't drift toward yellow
+  float lw = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  vec3 cl = c*(aces(vec3(lw)).x/max(lw, 1e-5));
+  c = mix(aces(c), cl, 0.55);
+  c = clamp(c, 0.0, 1.0);
   float vig = 1.0 - 0.32*pow(length(dc*vec2(1.0, 0.85))*1.25, 2.2);
   c *= vig;
   c = pow(c, vec3(1.0/2.2));

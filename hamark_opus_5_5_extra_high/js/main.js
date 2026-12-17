@@ -110,6 +110,7 @@ try {
   const SRC = HM.SRC;
   progs = {
     fur: program(SRC.furVS, SRC.furFS, 'fur'),
+    strand: program(SRC.strandVS, SRC.strandFS, 'strand'),
     shFur: program(SRC.shadowFurVS, SRC.shadowFS, 'shadowFur'),
     shMesh: program(SRC.shadowMeshVS, SRC.shadowFS, 'shadowMesh'),
     skin: program(SRC.meshVS, SRC.skinFS, 'skin'),
@@ -129,31 +130,41 @@ try {
 // strand textures
 const strandTex = tex3D(HM.cellTexture3D(96, 12, 11, 0), 96, true);
 const clumpTex = tex3D(HM.cellTexture3D(64, 8, 23, 1), 64, false);
-// tile sizes (cm): guard hairs 0.06 cm apart, underfur 0.03 cm apart, locks 0.35 cm
-const FUR_SCALE = [1 / 0.72, 1 / 0.36, 1 / 2.8, 8];
-const LAYERS = 64;
+// tile sizes (cm): guard hairs ~0.06 cm apart, underfur ~0.028 cm apart, locks 0.35 cm
+const FUR_SCALE = [1 / 0.7, 1 / 0.34, 1 / 2.8, 8];
+const LAYERS = 72, H_MAX = 1.1;
 
 // body buffers
 const bodyDyn = new Float32Array(B.count * 9);
 const bodyDynBuf = vbo(bodyDyn, gl.DYNAMIC_DRAW);
-function staticFur(count, rest, fur, aux) {
-  const s = new Float32Array(count * 11);
+// static layout: rest pos (3), fur (4), aux (4), rest-space comb (3) = 14 floats
+function staticFur(count, rest, fur, aux, rcomb) {
+  const s = new Float32Array(count * 14);
   for (let i = 0; i < count; i++) {
-    s.set(rest.subarray(i * 3, i * 3 + 3), i * 11);
-    s.set(fur.subarray(i * 4, i * 4 + 4), i * 11 + 3);
-    s.set(aux.subarray(i * 4, i * 4 + 4), i * 11 + 7);
+    s.set(rest.subarray(i * 3, i * 3 + 3), i * 14);
+    s.set(fur.subarray(i * 4, i * 4 + 4), i * 14 + 3);
+    s.set(aux.subarray(i * 4, i * 4 + 4), i * 14 + 7);
+    s.set(rcomb.subarray(i * 3, i * 3 + 3), i * 14 + 11);
   }
   return s;
 }
 function furVao(dynBuf, statBuf, idx) {
   const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
   attrib(0, dynBuf, 3, 36, 0); attrib(1, dynBuf, 3, 36, 12); attrib(2, dynBuf, 3, 36, 24);
-  attrib(3, statBuf, 3, 44, 0); attrib(4, statBuf, 4, 44, 12); attrib(5, statBuf, 4, 44, 28);
+  attrib(3, statBuf, 3, 56, 0); attrib(4, statBuf, 4, 56, 12); attrib(5, statBuf, 4, 56, 28); attrib(6, statBuf, 3, 56, 44);
   ibo(idx);
   gl.bindVertexArray(null);
   return vao;
 }
-const bodyVao = furVao(bodyDynBuf, vbo(staticFur(B.count, B.rest, B.fur, B.aux)), B.idx);
+const bodyStatBuf = vbo(staticFur(B.count, B.rest, B.fur, B.aux, B.comb));
+const bodyVao = furVao(bodyDynBuf, bodyStatBuf, B.idx);
+// stray hairs drawn as lines: STRAND_K per body vertex, STRAND_SEG segments each
+const STRAND_K = 1, STRAND_SEG = 4;
+const strandVao = gl.createVertexArray(); gl.bindVertexArray(strandVao);
+attrib(0, bodyDynBuf, 3, 36, 0); attrib(1, bodyDynBuf, 3, 36, 12); attrib(2, bodyDynBuf, 3, 36, 24);
+attrib(4, bodyStatBuf, 4, 56, 12); attrib(5, bodyStatBuf, 4, 56, 28);
+for (const l of [0, 1, 2, 4, 5]) gl.vertexAttribDivisor(l, STRAND_K);
+gl.bindVertexArray(null);
 
 // arms: two fur-covered tubes regenerated every frame
 const AR = 16, AC = 5, AS = 22;
@@ -179,7 +190,9 @@ for (let a = 0; a < 2; a++) for (let r = 0; r < armRings; r++) for (let j = 0; j
   armFur[vi * 4 + 1] = 1; armFur[vi * 4 + 2] = 0; armFur[vi * 4 + 3] = 0.95 + 0.1 * HM.noise3(sArc * 3, c, sn);
   armAux[vi * 4] = 0.8; armAux[vi * 4 + 1] = 0; armAux[vi * 4 + 2] = 0.7; armAux[vi * 4 + 3] = 0;
 }
-const armVao = furVao(armDynBuf, vbo(staticFur(armVerts * 2, armRest, armFur, armAux)), new Uint32Array(armIdx));
+const armRComb = new Float32Array(armVerts * 2 * 3);
+for (let i = 0; i < armVerts * 2; i++) armRComb[i * 3] = 0.85;
+const armVao = furVao(armDynBuf, vbo(staticFur(armVerts * 2, armRest, armFur, armAux, armRComb)), new Uint32Array(armIdx));
 
 // rigid meshes
 const handMesh = meshVao(ham.hand), footMesh = meshVao(ham.foot), eyeMesh = meshVao(ham.eye), earMesh = meshVao(ham.ear);
@@ -290,7 +303,7 @@ const eyeRest = restFrame(P.eyeC, P.eyeDir, [0, 1, 0]);
 // ear: Y up the ear, Z = where the opening faces
 const earRestR = (() => {
   const Y = v3.norm([-0.30, 0.90, 0.30]);
-  let Z = v3.norm([0.80, 0.05, 0.60]); Z = v3.norm(v3.sub(Z, v3.mul(Y, v3.dot(Z, Y))));
+  let Z = v3.norm([1.0, 0.1, 0.42]); Z = v3.norm(v3.sub(Z, v3.mul(Y, v3.dot(Z, Y))));
   return { o: P.earC, X: v3.cross(Y, Z), Y, Z };
 })();
 function frameFromXY(o, X, Yh) {
@@ -353,22 +366,6 @@ function buildArm(a, side, shoulder, elbow, wrist, out) {
   void nEnd; void bEnd; void side;
 }
 
-function lerpFrame(a, b, t) {
-  const o = v3.lerp(a.o, b.o, t);
-  const X = v3.norm(v3.lerp(a.X, b.X, t));
-  let Y = v3.lerp(a.Y, b.Y, t); Y = v3.norm(v3.sub(Y, v3.mul(X, v3.dot(Y, X))));
-  const hand = isMirrored(a) ? -1 : 1;
-  return { o, X, Y, Z: v3.mul(v3.cross(X, Y), hand) };
-}
-
-const handGroomRest = (rub) => {
-  const top = [5.05, 3.95, 0.98], bot = [6.15, 3.0, 0.55];
-  const pc = v3.lerp(top, bot, rub);
-  const X = v3.norm([0.2, 1, -0.25]);
-  const f = frameFromXY(v3.madd(pc, X, -0.3), X, v3.norm([0.6, 0, 1]));
-  return f;
-};
-
 let pose, frames = {};
 function updateGeometry(dt, camPos) {
   pose = anim.update(dt);
@@ -389,23 +386,17 @@ function updateGeometry(dt, camPos) {
   frames.footR = def.frame(footRest, [0, 0, 0]);
   frames.footL = def.frame(mirrorF(footRest), [0, 0, 0]);
 
-  const g = pose.groom;
   for (const side of [1, -1]) {
     const mir = side < 0 ? mirrorF : (f) => f;
-    let fr = def.frame(mir(handRest), [0, 0, 0]);
-    if (g > 0.001) {
-      const fg = def.frame(mir(handGroomRest(pose.rub)), [1, 0, 0.2]);
-      fr = lerpFrame(fr, fg, g);
-    }
+    const fr = def.frame(mir(handRest), [0, 0, 0]);
     frames[side > 0 ? 'handR' : 'handL'] = fr;
-    let sh = v3.add(P.shoulder, v3.mul([0.45, 0.55, -0.15], g));
+    let sh = P.shoulder;
     if (side < 0) sh = mirrorV(sh);
     const shoulder = def.point(sh, [0.25, 0, 0]);
     const wrist = v3.add(v3.madd(fr.o, fr.X, -0.06), v3.mul(fr.Y, 0.05));
     const mid = v3.lerp(shoulder, wrist, 0.5);
-    let eoff = v3.lerp([-0.45, 0.1, 0.32], [-0.25, -0.45, 0.45], g);
-    eoff = [eoff[0], eoff[1], eoff[2] * side];
-    buildArm(side > 0 ? 0 : 1, side, shoulder, v3.add(mid, eoff), wrist, armDyn);
+    const elbow = v3.add(mid, [-0.45, 0.1, 0.32 * side]);
+    buildArm(side > 0 ? 0 : 1, side, shoulder, elbow, wrist, armDyn);
   }
   gl.bindBuffer(gl.ARRAY_BUFFER, armDynBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, armDyn);
 
@@ -501,7 +492,7 @@ function mainPass(time) {
   // coat base (skin)
   use(progs.fur); setLights(); set('u_viewProj', viewProj); set('u_camPos', camPos);
   tex('u_strand', gl.TEXTURE_3D, strandTex); tex('u_clump', gl.TEXTURE_3D, clumpTex);
-  set('u_furScale', FUR_SCALE); set('u_noseTip', P.noseTip); set('u_layers', LAYERS); set('u_time', time); set('u_wind', [0, 0, 0]);
+  set('u_furScale', FUR_SCALE); set('u_noseTip', P.noseTip); set('u_layers', LAYERS); set('u_hMax', H_MAX); set('u_time', time); set('u_wind', [0, 0, 0]);
   set('u_base', 1);
   gl.bindVertexArray(bodyVao); gl.drawElements(gl.TRIANGLES, B.idx.length, gl.UNSIGNED_INT, 0);
   gl.frontFace(gl.CCW);
@@ -519,25 +510,33 @@ function mainPass(time) {
   use(progs.eye); setLights(); set('u_viewProj', viewProj); set('u_camPos', camPos);
   set('u_keyUp', keyUp); set('u_keyRight', keyRight); set('u_bgLow', L.bgLow); set('u_bgHigh', L.bgHigh); set('u_floorCol', L.floorCol);
   for (const k of ['eyeR', 'eyeL']) drawMesh(eyeMesh, modelOf(frames[k], P.eyeR), isMirrored(frames[k]));
-  use(progs.lid); setLights(); set('u_viewProj', viewProj); set('u_camPos', camPos); set('u_furCol', [0.30, 0.15, 0.06]);
-  set('u_blink', pose.blinkR); drawMesh(eyeMesh, modelOf(frames.eyeR, P.eyeR * 1.075), isMirrored(frames.eyeR));
-  set('u_blink', pose.blinkL); drawMesh(eyeMesh, modelOf(frames.eyeL, P.eyeR * 1.075), isMirrored(frames.eyeL));
+  use(progs.lid); setLights(); set('u_viewProj', viewProj); set('u_camPos', camPos); set('u_furCol', [0.25, 0.125, 0.045]);
+  set('u_blink', pose.blinkR); drawMesh(eyeMesh, modelOf(frames.eyeR, P.eyeR * 1.05), isMirrored(frames.eyeR));
+  set('u_blink', pose.blinkL); drawMesh(eyeMesh, modelOf(frames.eyeL, P.eyeR * 1.05), isMirrored(frames.eyeL));
 
   // ears (two-sided)
   gl.disable(gl.CULL_FACE);
   use(progs.ear); setLights(); set('u_viewProj', viewProj); set('u_camPos', camPos);
+  gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
   drawMesh(earMesh, modelOf(frames.earR, EAR_S), isMirrored(frames.earR));
   drawMesh(earMesh, modelOf(frames.earL, EAR_S), isMirrored(frames.earL));
+  gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
   gl.enable(gl.CULL_FACE);
 
   // coat shells
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   use(progs.fur); setLights(); set('u_viewProj', viewProj); set('u_camPos', camPos);
   tex('u_strand', gl.TEXTURE_3D, strandTex); tex('u_clump', gl.TEXTURE_3D, clumpTex);
-  set('u_furScale', FUR_SCALE); set('u_noseTip', P.noseTip); set('u_layers', LAYERS); set('u_base', 0);
+  set('u_furScale', FUR_SCALE); set('u_noseTip', P.noseTip); set('u_layers', LAYERS); set('u_hMax', H_MAX); set('u_base', 0);
   gl.bindVertexArray(bodyVao); gl.drawElementsInstanced(gl.TRIANGLES, B.idx.length, gl.UNSIGNED_INT, 0, LAYERS);
-  set('u_layers', 24);
-  gl.bindVertexArray(armVao); gl.drawElementsInstanced(gl.TRIANGLES, armIdx.length, gl.UNSIGNED_INT, 0, 24);
+  set('u_layers', 26);
+  gl.bindVertexArray(armVao); gl.drawElementsInstanced(gl.TRIANGLES, armIdx.length, gl.UNSIGNED_INT, 0, 26);
+
+  // stray hairs breaking up the outline
+  gl.disable(gl.CULL_FACE);
+  use(progs.strand); setLights(); set('u_viewProj', viewProj); set('u_camPos', camPos);
+  set('u_seg', STRAND_SEG); set('u_k', STRAND_K); set('u_hMax', H_MAX); set('u_pxScale', pxScale);
+  gl.bindVertexArray(strandVao); gl.drawArraysInstanced(gl.LINES, 0, 2 * STRAND_SEG, B.count * STRAND_K);
 
   // whiskers
   gl.depthMask(false); gl.disable(gl.CULL_FACE);
@@ -579,8 +578,8 @@ function postPass(time) {
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 
-const NEAR = 10, FAR = 900, EXPOSURE = 1.0;
-let last = performance.now(), fpsAcc = 0, fpsN = 0;
+const NEAR = 10, FAR = 900, EXPOSURE = 0.66;
+let last = performance.now(), fpsAcc = 0, fpsN = 0, pxScale = 0.001;
 window.__ham = { stats: {} };
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -590,6 +589,7 @@ function frame(now) {
   camPos = v3.madd(TARGET, dirFromAngles(CAM_AZ, CAM_EL), CAM_DIST);
   const view = m4.lookAt(camPos, TARGET, [0, 1, 0]);
   viewProj = m4.mul(m4.perspective(fovy, aspect, NEAR, FAR), view);
+  pxScale = 2 * Math.tan(fovy / 2) / H;
 
   updateGeometry(dt, camPos);
   const fwd = v3.norm(v3.sub(TARGET, camPos));

@@ -1,0 +1,9 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; background: #d9d1bf; }
+body { overflow: hidden; }
+main { position: relative; width: 100vw; height: 100vh; height: 100svh; overflow: hidden; }
+canvas { display: block; width: 100%; height: 100%; object-fit: cover; }
+.caption { position: absolute; bottom: 5.5%; left: 5%; display: flex; align-items: center; gap: 13px; color: rgba(83, 72, 59, .57); font: 500 9px/1.2 Arial, sans-serif; letter-spacing: .2em; pointer-events: none; }
+.caption i { width: 25px; height: 1px; background: currentColor; opacity: .5; }
+.caption small { font-size: 8px; letter-spacing: .17em; }
+@media (max-width: 600px) { canvas { object-fit: contain; } .caption { bottom: 4%; font-size: 8px; } .caption small { font-size: 7px; } }

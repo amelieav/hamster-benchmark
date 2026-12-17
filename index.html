@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hamster Benchmark</title>
+<style>
+  body { margin: 0 auto; max-width: 1500px; padding: 24px; background: #14120f; color: #eee; font: 16px/1.5 system-ui, sans-serif; }
+  a { color: #f0b764; }
+  main { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); gap: 20px; }
+  figure { margin: 0; }
+  figure p { margin: 4px 0 0; color: #bbb; white-space: pre-line; }
+  video { width: 100%; aspect-ratio: 16 / 10; border-radius: 8px; background: #000; }
+</style>
+</head>
+<body>
+<h1>Hamster Benchmark</h1>
+<p>This is a non-serious benchmarking experiment where I provided different models within coding harness (Claude/Copilot/my own harness) with the same brief of creating a realistic animated hamster. The full brief is available <a href="instructions.md">here</a>.</p>
+<p>All models had as long as they 'needed' to complete the task, with the exception of Deepseek Flash due to running out of credits, and Opus 5.5 Extra High due to running out of token allowance.</p>
+<p>† indicates where the model opted to use a real photograph rather than drawing the hamster.</p>
+<p><button type="button" id="restart">Restart all</button></p>
+<main id="grid"></main>
+<script>
+  // [name, folder, note] — type your note between the backticks
+  const entries = [
+    ['Claude Opus 5.5 · extra high', 'hamark_opus_5_5_extra_high', `Has some of the most realistic movement out of all the hamsters, and considering it took 50 minutes+ to complete I'd hope so.`],
+    ['Claude Opus 5.5 · medium', 'hamark_opus_5_5_medium', `Overall a good hamster, the arm movement is slightly off and it seems to be hyperventilating.`],
+    ['Claude Sonnet 5.5 · extra', 'hamark_sonnet_5_5_extra', `One of my personal favourites, the eyes especially feel very realistic and overall is just pleasant to look at. The hands unsettle me slightly.`],
+    ['Claude Sonnet 5.5 · medium', 'hamark_sonnet_5_5_medium', `Probably my favourite result. While it might not be the most realistic, I find it captured the smooth shiny coat of a hamster well as well as the colour blending. The excessively hairy ears are a unfortunate however.`],
+    ['Claude Haiku 5.5 · medium', 'hamark_haiku_5_5_medium', `It's recognisable as a hamster, so at least there's that.`],
+    ['GPT Astra 6.3 · medium †', 'hamark_gpt_astra_6_3_medium', `Honestly, shocked at this level of laziness (the first thing the model did was access Wikipedia and download a photo of a hamster). At the same time, shocked at how alive the photo feels. This is one of the two models which I plugged into my homemade coding harness.`],
+    ['GPT 6.1 Terra · medium', 'hamark_gpt_6_1_terra_medium', `Very disappointed. Was expecting more to be honest. The hamster is just about breathing. At least all the body parts are in the right place.`],
+    ['GPT 6 Luna · medium', 'hamark_gpt_6_luna_medium', `Yikes. It seemed to struggle with the layering and perspective.`],
+    ['GPT 5.6 Luna · medium', 'hamark_gpt_5_6_luna_medium', `Looks more like a bear than a hamster. The whiskers and eyes are animated but the structural integrity of the hamster is questionable.`],
+    ['DeepSeek Flash', 'hamark_dc_deepseek_flash', `This is the second model which used my homemade coding harness. All things considered, I'm quite impressed, especially considering it used ASCII rendering to handle shaders and 'see' the hamster as it built it. The static eye and crumpled ears are painful to look at however.`],
+    ['MAI Code 2 Flash · Copilot Fusion standard †', 'hamark_copilot_fusion_standard_MAI_Code_2_Flash', `Again, I was speechless. At least if we're downloading a photo can we put the animated eyes in the right place?`],
+  ];
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  grid.innerHTML = entries.map(([name, dir, note]) => `<figure>
+    <video src="clips/${dir}.mp4" poster="clips/${dir}.jpg" aria-label="${name}" ${still ? '' : 'autoplay'} muted loop playsinline controls preload="metadata"></video>
+    <figcaption><span>${name}</span></figcaption>
+    ${note ? `<p>${note}</p>` : ''}
+  </figure>`).join('');
+  restart.onclick = () => document.querySelectorAll('video').forEach(v => { v.currentTime = 0; v.play(); });
+</script>
+</body>
+</html>

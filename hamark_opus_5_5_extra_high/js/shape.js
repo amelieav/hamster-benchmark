@@ -52,6 +52,8 @@ S.base = function (x, y, z) {
   d = smin(d, ellP(x, y, z, 5.3, 3.32, 0, 1.02, 0.92, 0.98, -0.2), 0.75);   // muzzle
   d = smin(d, ellP(x, y, z, 4.75, 2.82, 0, 1.0, 0.6, 0.82, 0.05), 0.6);     // lower jaw
   d = smin(d, sdEll(x - 6.12, y - 3.24, z, 0.27, 0.25, 0.31), 0.28);        // rhinarium
+  d = smin(d, sdEll(x + 0.7, y - 1.0, z, 3.7, 1.0, 2.45), 0.9);              // belly spread on the floor
+  d = smin(d, sdEll(x - 3.0, y - 1.5, z, 1.3, 1.25, 1.5), 0.9);             // fore-chest between the front legs
   d = smax(d, 0.32 - y, 0.6);                                                // resting on the floor
   return d;
 };
@@ -75,10 +77,10 @@ S.gradient = function (f, p, e = 0.004) {
 
 S.init = function () {
   P.noseTip = marchOut(S.base, [5.8, 3.24, 0], [1, 0, 0]);
-  const eDir = v3.norm([0.46, 0.42, 0.78]);
+  const eDir = v3.norm([0.37, 0.40, 0.84]);
   const eSurf = marchOut(S.base, P.headC, eDir);
   P.eyeDir = eDir;
-  P.eyeC = v3.madd(eSurf, eDir, -0.13);
+  P.eyeC = v3.madd(eSurf, eDir, -0.17);
   const earDir = v3.norm([-0.52, 0.78, 0.40]);
   const earSurf = marchOut(S.base, P.headC, earDir);
   P.earC = v3.madd(earSurf, earDir, -0.08);
@@ -130,7 +132,7 @@ S.furAt = function (p, n) {
   b += 1.45 * flash;
   b = mix(b, 3.0 - 0.12 * muzzleW, faceW * (1 - flash));
   b += 0.22 * nz1 + 0.06 * nz2;
-  let ventral = 1 - smoothstep(b - 0.22, b + 0.22, y);
+  let ventral = 1 - smoothstep(b - 0.32, b + 0.32, y);
   // front of the chest and throat
   const chest = smoothstep(0.25, 0.75, n[0]) * (1 - smoothstep(2.8, 3.3, y)) * smoothstep(1.2, 2.4, x) * (1 - faceW * 0.8);
   ventral = Math.max(ventral, chest);
@@ -142,7 +144,7 @@ S.furAt = function (p, n) {
   const stripe = Math.exp(-(((y - (b + 0.3)) / 0.24) ** 2)) * bandRegion * 0.75 * (1 - ventral);
 
   let tone = 1 + 0.12 * nz1 + 0.06 * nz2;
-  tone *= 1 - 0.20 * smoothstep(4.2, 6.2, y) * (1 - faceW * 0.4);          // darker along the spine
+  tone *= 1 - 0.28 * smoothstep(4.0, 6.2, y) * (1 - faceW * 0.4);          // darker along the spine
   tone *= 1 - 0.15 * smoothstep(4.6, 5.4, y) * faceW;                       // crown
   tone *= 1 - 0.38 * Math.exp(-(de * de) / (0.30 * 0.30));                  // dark eye ring
   tone *= 1 - 0.25 * Math.exp(-(dEar * dEar) / (0.5 * 0.5));                // darker by the ears
@@ -150,12 +152,12 @@ S.furAt = function (p, n) {
 
   // ---- fur length (cm)
   let len = 0.95 + 0.10 * nz1;
-  len *= mix(1, 0.55, smoothstep(1.8, 0.45, y));
+  len *= mix(1, 0.6, smoothstep(1.8, 0.4, y));
   len = mix(len, 0.58, smoothstep(2.2, 4.5, x + 0.25 * (y - 3.5)));
   len = mix(len, 0.82, cheekW);
   len = mix(len, 0.30, muzzleW);
   len = mix(len, 0.5, ventral * smoothstep(4.1, 5.1, x) * (1 - muzzleW * 0.5)); // fluffy chin
-  len = mix(len, 1.05, chest * (1 - faceW));                                    // full chest ruff
+  len = mix(len, 0.9, chest * (1 - faceW));                                    // full chest ruff
   len *= smoothstep(0.24, 0.62, dn);
   len *= mix(0.06, 1, smoothstep(0.0, 0.40, de));
 
@@ -194,7 +196,7 @@ S.ao = function (f, p, n) {
     let o = 0;
     for (const s of steps) {
       const q = v3.madd(p, d, s);
-      const dist = Math.min(f(q[0], q[1], q[2]), q[1]);
+      const dist = Math.min(f(q[0], q[1], q[2]), q[1] + 0.6); // the bright floor mostly bounces light back
       o += Math.max(0, s - dist) / s;
     }
     occ += o / steps.length;

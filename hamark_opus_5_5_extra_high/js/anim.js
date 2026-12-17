@@ -16,6 +16,7 @@ HM.Animator = class {
     this.t = 0;
     this.breathPh = 0;
     this.sniffPh = 0;
+    this.nibPh = 0; this.groomSide = -1;
     this.s = {
       yaw: spring(0, 6.5, 0.92), pitch: spring(0, 6.5, 0.92), roll: spring(0, 5, 0.95),
       bPitch: spring(0, 1.6, 1), bRoll: spring(0, 1.6, 1), bYaw: spring(0, 1.4, 1),
@@ -90,17 +91,21 @@ HM.Animator = class {
     S.sniff.target = t < this.sniffUntil ? 1 : 0;
     if (t > N.sniff && !grooming) { this.sniffUntil = Math.max(this.sniffUntil, t + this.rand(0.6, 1.8)); N.sniff = t + this.rand(3, 7); }
 
-    // --- grooming bout
-    if (!grooming && t > N.groom) { this.groomT = 0; this.groomDur = this.rand(5.2, 7.2); }
-    let groom = 0, rub = 0, rubPh = 0;
+    // --- grooming bout: the head turns to the shoulder and combs the fur there with quick nibbling bursts
+    if (!grooming && t > N.groom) {
+      this.groomT = 0; this.groomDur = this.rand(4.5, 6.5);
+      this.groomSide = this.r() < 0.75 ? 1 : -1;   // mostly the far shoulder (+1), sometimes the near one
+    }
+    let groom = 0, nib = 0;
     if (this.groomT >= 0) {
       this.groomT += dt;
       const g = this.groomT, D = this.groomDur;
-      groom = ease(clamp(g / 0.9, 0, 1)) * (1 - ease(clamp((g - (D - 0.9)) / 0.9, 0, 1)));
-      rubPh = Math.max(0, g - 0.75) * Math.PI * 2 * 2.4;
-      rub = 0.5 - 0.5 * Math.cos(rubPh);
+      groom = ease(clamp(g / 0.8, 0, 1)) * (1 - ease(clamp((g - (D - 0.8)) / 0.8, 0, 1)));
+      const burst = smoothstep(0.25, 0.6, 0.5 + 0.5 * Math.sin(g * 2.1 - 1.2)) * smoothstep(0.6, 1.0, g);
+      this.nibPh += dt * Math.PI * 2 * (5.2 + 0.8 * HM.noise1(t, 31));
+      nib = Math.sin(this.nibPh) * burst;
       if (g > D) { this.groomT = -1; N.groom = t + this.rand(18, 32); N.look = t + 0.6; }
-      S.yaw.target = 0.05; S.pitch.target = 0; S.roll.target = 0; S.stretch.target = 0;
+      S.yaw.target = 0.8 * this.groomSide; S.pitch.target = -0.26; S.roll.target = 0.1 * this.groomSide; S.stretch.target = 0;
       this.sniffUntil = 0;
     }
 
@@ -116,26 +121,24 @@ HM.Animator = class {
     const breath = bp < 2.6 ? 0.5 - 0.5 * Math.cos(bp / 2.6 * Math.PI) : 0.5 + 0.5 * Math.cos((bp - 2.6) / (Math.PI * 2 - 2.6) * Math.PI);
 
     const micro = (s, k) => HM.noise1(t * s, k);
-    const nose = Math.sin(this.sniffPh) * (0.22 + 0.85 * sn) + 0.15 * micro(1.7, 21);
-    const whisk = Math.sin(this.sniffPh - 0.9) * 0.12 * sn + 0.035 * micro(0.5, 22) - 0.04 * groom;
-
-    const groomPitch = -0.40 * groom + 0.07 * groom * Math.sin(rubPh + 0.6);
+    const nose = Math.sin(this.sniffPh) * (0.22 + 0.85 * sn) + 0.15 * micro(1.7, 21) + 0.5 * nib;
+    const whisk = Math.sin(this.sniffPh - 0.9) * 0.12 * sn + 0.035 * micro(0.5, 22) - 0.06 * groom;
     return {
       t,
       breath: breath * mix(1, 0.55, sn) - 0.5,
-      headYaw: S.yaw.x + 0.025 * micro(0.35, 1),
-      headPitch: S.pitch.x + 0.02 * micro(0.3, 2) + 0.05 * sn + groomPitch,
-      headRoll: S.roll.x + 0.02 * micro(0.25, 3) + 0.04 * groom * Math.sin(rubPh * 0.5),
-      stretch: S.stretch.x * 0.6 + 0.25 * sn - 0.15 * groom,
-      bodyPitch: S.bPitch.x + 0.14 * groom + 0.006 * micro(0.2, 4),
-      bodyRoll: S.bRoll.x + 0.008 * micro(0.17, 5),
-      bodyYaw: S.bYaw.x,
-      shift: [S.shx.x - 0.25 * groom, 0, S.shz.x],
+      headYaw: S.yaw.x + 0.025 * micro(0.35, 1) + 0.02 * nib,
+      headPitch: S.pitch.x + 0.02 * micro(0.3, 2) + 0.05 * sn + 0.035 * nib,
+      headRoll: S.roll.x + 0.02 * micro(0.25, 3),
+      stretch: S.stretch.x * 0.6 + 0.25 * sn - 0.1 * groom,
+      bodyPitch: S.bPitch.x + 0.006 * micro(0.2, 4),
+      bodyRoll: S.bRoll.x + 0.008 * micro(0.17, 5) + 0.03 * groom * this.groomSide,
+      bodyYaw: S.bYaw.x + 0.06 * groom * this.groomSide,
+      shift: [S.shx.x, 0, S.shz.x],
       nose, whisk,
-      blinkL: Math.max(blink, groom * (0.55 + 0.45 * (1 - rub))),
-      blinkR: Math.max(blink, groom * (0.55 + 0.45 * (1 - rub))),
-      earL: ear[0] + 0.1 * groom, earR: ear[1] + 0.1 * groom,
-      groom, rub,
+      blinkL: Math.max(blink, 0.55 * groom),
+      blinkR: Math.max(blink, 0.55 * groom),
+      earL: ear[0] + 0.12 * groom, earR: ear[1] + 0.12 * groom,
+      groom,
     };
   }
 };

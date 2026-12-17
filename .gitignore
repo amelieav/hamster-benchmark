@@ -1,0 +1,4 @@
+.env*
+.chrome-profile/
+node_modules/
+.claude/

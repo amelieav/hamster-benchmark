@@ -1,0 +1,3 @@
+Photograph: [Pearl Winter White Russian Dwarf Hamster - Front](https://commons.wikimedia.org/wiki/File:Pearl_Winter_White_Russian_Dwarf_Hamster_-_Front.jpg), Jpbarrass at English Wikipedia, 12 January 2007. [Creative Commons Attribution-ShareAlike 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
+
+The JPEG is embedded in pearl.js for offline use. The animated adaptation (dynamic crop, colour treatment, local deformation and added whiskers) is shared under the same CC BY-SA 3.0 license.
